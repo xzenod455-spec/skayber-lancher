@@ -436,7 +436,7 @@
     <string name="mcl_button_social_media">Discord</string>
     <string name="ltw_render_distance_warning_msg">Your GPU is not capable of rendering above 7 render distance without Sodium or other similar mods. The render distance will be automatically reduced when you click "OK".</string>
     <string name="mcl_button_open_directory">Open game directory</string>
-    <string name="social_media_invite" translatable="false">https://discord.gg/VHdwQFsaGX</string>
+    <string name="social_media_invite" translatable="false">https://discord.gg/zHp6Kk8Uk</string>
     <string name="local_login_bad_username_title">Unsuitable username</string>
     <string name="local_login_bad_username_text">The username must be between 3–16 characters long, and must only contain latin letters, numbers 0–9 and underscores.</string>
     <string name="quick_setting_title">Quick settings</string>
@@ -566,4 +566,13 @@
     <string name="pref_clean_partfiles_subtitle">Clear partially downloaded game files. %.2f MB of space in use</string>
     <string name="clean_partfiles_wait">Clearing download cache…</string>
     <string name="warn_auth_type_missing">%s is not available, using local account</string>
+    <string name="launcher_bg_change_title">Change background</string>
+    <string name="launcher_bg_change_summary">Pick an image from your gallery to use as the launcher background</string>
+    <string name="launcher_bg_reset_title">Reset background</string>
+    <string name="launcher_bg_reset_summary">Go back to the default red and black background</string>
+    <string name="launcher_bg_saved">Background updated</string>
+    <string name="launcher_bg_failed">Couldn\'t load that image</string>
+    <string name="launcher_bg_reset_done">Background reset</string>
+    <string name="launcher_settings_desc">Settings</string>
+    <string name="launcher_edit_desc">Edit</string>
 </resources>

@@ -54,6 +54,18 @@
             android:icon="@drawable/ic_px_experiment"/>
     </PreferenceCategory>
 
+    <Preference
+        android:key="launcher_bg_change"
+        android:title="@string/launcher_bg_change_title"
+        android:summary="@string/launcher_bg_change_summary"
+        android:icon="@drawable/ic_px_image" />
+
+    <Preference
+        android:key="launcher_bg_reset"
+        android:title="@string/launcher_bg_reset_title"
+        android:summary="@string/launcher_bg_reset_summary"
+        android:icon="@drawable/ic_px_image" />
+
     <SwitchPreferenceCompat
         android:title="@string/preference_force_english_title"
         android:key="force_english"

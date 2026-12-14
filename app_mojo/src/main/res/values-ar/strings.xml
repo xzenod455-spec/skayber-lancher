@@ -367,4 +367,13 @@
     <string name="local_login_bad_username_title">اسم المستخدم غير مناسب</string>
     <string name="local_login_bad_username_text">يجب أن يكون اسم المستخدم بين 3–16 حرفاً، ويجب أن يحتوي فقط على أحرف لاتينية وأرقام 0-9 وتسطيرات سفلية.</string>
     <string name="quick_setting_title">قائمة الإعدادات السريعة</string>
+    <string name="launcher_bg_change_title">تغيير الخلفية</string>
+    <string name="launcher_bg_change_summary">اختر صورة من المعرض لتكون خلفية اللانشر</string>
+    <string name="launcher_bg_reset_title">إعادة الخلفية الافتراضية</string>
+    <string name="launcher_bg_reset_summary">الرجوع إلى الخلفية الحمراء والسوداء الافتراضية</string>
+    <string name="launcher_bg_saved">تم تحديث الخلفية</string>
+    <string name="launcher_bg_failed">تعذّر تحميل هذه الصورة</string>
+    <string name="launcher_bg_reset_done">تمت إعادة الخلفية</string>
+    <string name="launcher_settings_desc">الإعدادات</string>
+    <string name="launcher_edit_desc">تعديل</string>
 </resources>

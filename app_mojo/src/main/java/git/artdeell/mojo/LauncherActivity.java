@@ -6,11 +6,14 @@ import android.app.NotificationManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.Bundle;
 import android.system.Os;
 import android.view.View;
 import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -22,6 +25,8 @@ import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentContainerView;
 import androidx.fragment.app.FragmentManager;
+
+import java.io.File;
 
 import com.kdt.mcgui.ProgressLayout;
 
@@ -50,9 +55,12 @@ import git.artdeell.mojo.utils.NotificationUtils;
 
 public class LauncherActivity extends BaseActivity {
     public static final String SETTING_FRAGMENT_TAG = "SETTINGS_FRAGMENT";
+    public static final String BACKGROUND_FILE = "launcher_bg.jpg";
 
     private FragmentContainerView mFragmentView;
     private ImageButton mSettingsButton;
+    private View mAccountSpinner;
+    private ImageView mBackgroundView;
     private ProgressLayout mProgressLayout;
     private ProgressServiceKeeper mProgressServiceKeeper;
     private NotificationManager mNotificationManager;
@@ -64,6 +72,8 @@ public class LauncherActivity extends BaseActivity {
         public void onFragmentResumed(@NonNull FragmentManager fm, @NonNull Fragment f) {
             mSettingsButton.setImageDrawable(ContextCompat.getDrawable(getBaseContext(), f instanceof MainMenuFragment
                     ? R.drawable.ic_px_sliders : R.drawable.ic_px_home));
+            // The account picker lives on the main menu card only
+            mAccountSpinner.setVisibility(f instanceof MainMenuFragment ? View.VISIBLE : View.GONE);
         }
     };
 
@@ -209,6 +219,23 @@ public class LauncherActivity extends BaseActivity {
         super.onResume();
         ContextExecutor.setActivity(this);
         InstanceInstaller.postInstallCheck(this);
+        applyBackground();
+    }
+
+    /** Loads the user-chosen background (if any), otherwise the default red/black one */
+    public void applyBackground() {
+        if(mBackgroundView == null) return;
+        File file = new File(getFilesDir(), BACKGROUND_FILE);
+        if(file.isFile()) {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inPreferredConfig = Bitmap.Config.RGB_565; // lighter on weak devices
+            Bitmap bitmap = BitmapFactory.decodeFile(file.getAbsolutePath(), options);
+            if(bitmap != null) {
+                mBackgroundView.setImageBitmap(bitmap);
+                return;
+            }
+        }
+        mBackgroundView.setImageResource(R.drawable.bg_launcher_default);
     }
 
     @Override
@@ -326,6 +353,8 @@ public class LauncherActivity extends BaseActivity {
     private void bindViews(){
         mFragmentView = findViewById(R.id.container_fragment);
         mSettingsButton = findViewById(R.id.setting_button);
+        mAccountSpinner = findViewById(R.id.account_spinner);
+        mBackgroundView = findViewById(R.id.launcher_background);
         mProgressLayout = findViewById(R.id.progress_layout);
     }
 }

@@ -3,16 +3,30 @@ package git.artdeell.mojo.prefs.screens;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
+import android.widget.Toast;
+
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
 
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+
 import git.artdeell.mojo.LauncherActivity;
+import git.artdeell.mojo.MojoApplication;
+import git.artdeell.mojo.Tools;
 import git.artdeell.mojo.R;
 import git.artdeell.mojo.prefs.LauncherPreferences;
 
@@ -22,6 +36,11 @@ import git.artdeell.mojo.prefs.LauncherPreferences;
  */
 public class LauncherPreferenceFragment extends PreferenceFragmentCompat implements SharedPreferences.OnSharedPreferenceChangeListener {
     protected Runnable mVisibilityUpdater = () -> {};
+
+    private final ActivityResultLauncher<String> mBackgroundPicker =
+            registerForActivityResult(new ActivityResultContracts.GetContent(), uri -> {
+                if(uri != null) saveBackground(uri);
+            });
 
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
@@ -34,6 +53,68 @@ public class LauncherPreferenceFragment extends PreferenceFragmentCompat impleme
         mVisibilityUpdater = this::updateVisibility;
         addPreferencesFromResource(R.xml.pref_main);
         setupNotificationRequestPreference();
+        setupBackgroundPreferences();
+    }
+
+    private void setupBackgroundPreferences() {
+        Preference change = findPreference("launcher_bg_change");
+        if(change != null) change.setOnPreferenceClickListener(pref -> {
+            mBackgroundPicker.launch("image/*");
+            return true;
+        });
+        Preference reset = findPreference("launcher_bg_reset");
+        if(reset != null) reset.setOnPreferenceClickListener(pref -> {
+            Context context = requireContext();
+            //noinspection ResultOfMethodCallIgnored
+            new File(context.getFilesDir(), LauncherActivity.BACKGROUND_FILE).delete();
+            refreshActivityBackground();
+            Toast.makeText(context, R.string.launcher_bg_reset_done, Toast.LENGTH_SHORT).show();
+            return true;
+        });
+    }
+
+    private void refreshActivityBackground() {
+        Activity activity = getActivity();
+        if(activity instanceof LauncherActivity) ((LauncherActivity) activity).applyBackground();
+    }
+
+    /** Downscales the picked image and stores it privately, so it keeps working later and stays light */
+    private void saveBackground(Uri uri) {
+        final Context appContext = requireContext().getApplicationContext();
+        MojoApplication.sExecutorService.execute(() -> {
+            boolean saved = false;
+            try {
+                BitmapFactory.Options bounds = new BitmapFactory.Options();
+                bounds.inJustDecodeBounds = true;
+                try (InputStream in = appContext.getContentResolver().openInputStream(uri)) {
+                    BitmapFactory.decodeStream(in, null, bounds);
+                }
+                int sample = 1;
+                while(Math.max(bounds.outWidth, bounds.outHeight) / sample > 1920) sample *= 2;
+
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inSampleSize = sample;
+                options.inPreferredConfig = Bitmap.Config.RGB_565;
+                Bitmap bitmap;
+                try (InputStream in = appContext.getContentResolver().openInputStream(uri)) {
+                    bitmap = BitmapFactory.decodeStream(in, null, options);
+                }
+                if(bitmap != null) {
+                    File out = new File(appContext.getFilesDir(), LauncherActivity.BACKGROUND_FILE);
+                    try (FileOutputStream stream = new FileOutputStream(out)) {
+                        saved = bitmap.compress(Bitmap.CompressFormat.JPEG, 88, stream);
+                    }
+                    bitmap.recycle();
+                }
+            } catch (Exception ignored) {
+                saved = false;
+            }
+            final boolean success = saved;
+            Tools.runOnUiThread(() -> {
+                Toast.makeText(appContext, success ? R.string.launcher_bg_saved : R.string.launcher_bg_failed, Toast.LENGTH_SHORT).show();
+                if(success) refreshActivityBackground();
+            });
+        });
     }
 
     private void updateVisibility(){
