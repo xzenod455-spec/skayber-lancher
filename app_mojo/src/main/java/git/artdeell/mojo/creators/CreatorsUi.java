@@ -1,8 +1,9 @@
 package git.artdeell.mojo.creators;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.app.Dialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -29,7 +30,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONArray;
-import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.Arrays;
@@ -39,11 +39,8 @@ import java.util.regex.Pattern;
 import git.artdeell.mojo.R;
 import git.artdeell.mojo.Tools;
 
-/** "Content creators" screens: public list, channel request form and the hidden moderation panel. */
+/** "Content creators" screens: public list and channel request form. */
 public final class CreatorsUi {
-    /** How long the small button must be held to open the moderation login (milliseconds). */
-    private static final long ADMIN_HOLD_MS = 15000;
-
     private static final int BG = 0xFF120D0D;
     private static final int BORDER = 0xFF5A1414;
     private static final int TILE = 0xFF2A1212;
@@ -56,6 +53,8 @@ public final class CreatorsUi {
     private static final Pattern HANDLE = Pattern.compile("^@[\\w.\\-]{3,60}$");
     private static final Pattern CHANNEL_ID = Pattern.compile("^UC[\\w-]{22}$");
     private static final Pattern LEGACY_NAME = Pattern.compile("^[\\w.\\-]{1,60}$");
+
+    private static final String DISCORD_URL = "https://discord.gg/2k9Bnyztga";
 
     private CreatorsUi() {}
 
@@ -160,11 +159,11 @@ public final class CreatorsUi {
 
     public static void showList(Activity a) {
         final float d = density(a);
-        final Dialog dialog = baseDialog(a, false);
+        final Dialog dialog = baseDialog(a, true);
 
         FrameLayout card = new FrameLayout(a);
         card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        card.setBackground(rounded(BG, 22 * d, BORDER, d));
+        card.setBackgroundColor(BG);
 
         LinearLayout column = new LinearLayout(a);
         column.setOrientation(LinearLayout.VERTICAL);
@@ -186,6 +185,15 @@ public final class CreatorsUi {
         close.setOnClickListener(v -> dialog.dismiss());
         header.addView(close);
         column.addView(header);
+
+        LinearLayout tabs = new LinearLayout(a);
+        TextView videosTab = pill(a, "الفيديوهات", TILE);
+        TextView channelsTab = pill(a, "القنوات", RED);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        plp.setMargins(dp(a, 4), dp(a, 8), dp(a, 4), 0);
+        tabs.addView(videosTab, plp);
+        tabs.addView(channelsTab, new LinearLayout.LayoutParams(plp));
+        column.addView(tabs);
 
         ScrollView scroll = new ScrollView(a);
         LinearLayout list = new LinearLayout(a);
@@ -212,22 +220,62 @@ public final class CreatorsUi {
                 Gravity.BOTTOM | Gravity.LEFT);
         alp.setMargins(dp(a, 10), 0, 0, dp(a, 10));
         card.addView(add, alp);
-        bindAddButton(a, add);
+        add.setOnClickListener(v -> showRequestForm(a));
 
-        int height = Math.min(Math.round(a.getResources().getDisplayMetrics().heightPixels * 0.9f), dp(a, 520));
-        showCard(a, dialog, card, 460, height);
+        dialog.setContentView(card);
+        dialog.show();
 
-        CreatorsApi.call(a, "GET", "/api/channels", null, null, (res, err) -> {
+        CreatorsApi.loadChannels(a, res -> {
             if (!dialog.isShowing()) return;
+            final JSONArray channels = res.optJSONArray("channels");
+            videosTab.setOnClickListener(v -> {
+                videosTab.setBackground(rounded(RED, 20 * d, 0, d));
+                channelsTab.setBackground(rounded(TILE, 20 * d, 0, d));
+                showVideos(a, dialog, list, channels);
+            });
+            channelsTab.setOnClickListener(v -> {
+                channelsTab.setBackground(rounded(RED, 20 * d, 0, d));
+                videosTab.setBackground(rounded(TILE, 20 * d, 0, d));
+                showChannels(a, list, channels);
+            });
+            showChannels(a, list, channels);
+        });
+    }
+
+    private static void showVideos(Activity a, Dialog dialog, LinearLayout list, JSONArray channels) {
+        list.removeAllViews();
+        TextView wait = text(a, "جاري التحميل...", 14, GRAY, false);
+        list.addView(wait);
+        CreatorsVideos.load(channels, videos -> {
+            // ignore the answer if the user already left this tab
+            if (!dialog.isShowing() || wait.getParent() != list) return;
             list.removeAllViews();
-            if (err != null) {
-                TextView e = text(a, CreatorsApi.message(err), 14, GRAY, false);
-                e.setGravity(Gravity.CENTER);
-                e.setPadding(0, dp(a, 24), 0, 0);
-                list.addView(e);
-                return;
+            if (videos.isEmpty()) list.addView(text(a, "لا توجد فيديوهات حالياً", 14, GRAY, false));
+            for (CreatorsVideos.Video video : videos) {
+                LinearLayout row = new LinearLayout(a);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(a, 8), dp(a, 8), dp(a, 8), dp(a, 8));
+                row.setBackground(rounded(TILE, 16 * density(a), TILE_BORDER, density(a)));
+                ImageView thumb = new ImageView(a);
+                row.addView(thumb, new LinearLayout.LayoutParams(dp(a, 112), dp(a, 63)));
+                CreatorsApi.loadAvatar(thumb, "https://i.ytimg.com/vi/" + video.id + "/mqdefault.jpg", density(a));
+                thumb.setClipToOutline(false);
+                thumb.setBackground(null);
+                LinearLayout texts = new LinearLayout(a);
+                texts.setOrientation(LinearLayout.VERTICAL);
+                texts.setPadding(dp(a, 8), 0, dp(a, 8), 0);
+                texts.addView(text(a, video.title, 13, Color.WHITE, true));
+                texts.addView(text(a, video.author, 11, GRAY, false));
+                row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                row.setOnClickListener(v -> Tools.openURL(a, "https://www.youtube.com/watch?v=" + video.id));
+                list.addView(row, matchWrap(a, 6));
             }
-            JSONArray arr = res.optJSONArray("channels");
+        });
+    }
+
+    private static void showChannels(Activity a, LinearLayout list, JSONArray res) {
+            list.removeAllViews();
+            JSONArray arr = res;
             if (arr == null || arr.length() == 0) {
                 TextView e = text(a, "لا توجد قنوات بعد. اضغط زر الإضافة لطلب إضافة قناتك.", 14, GRAY, false);
                 e.setGravity(Gravity.CENTER);
@@ -237,12 +285,11 @@ public final class CreatorsUi {
             }
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject ch = arr.optJSONObject(i);
-                if (ch != null) list.addView(channelRow(a, ch, false, true), matchWrap(a, 6));
+                if (ch != null) list.addView(channelRow(a, ch), matchWrap(a, 6));
             }
-        });
     }
 
-    private static View channelRow(Activity a, JSONObject ch, boolean compact, boolean badge) {
+    private static View channelRow(Activity a, JSONObject ch) {
         float d = density(a);
         LinearLayout row = new LinearLayout(a);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -251,7 +298,7 @@ public final class CreatorsUi {
                 rounded(TILE, 16 * d, TILE_BORDER, d), null));
 
         ImageView avatar = new ImageView(a);
-        row.addView(avatar, new LinearLayout.LayoutParams(dp(a, compact ? 40 : 50), dp(a, compact ? 40 : 50)));
+        row.addView(avatar, new LinearLayout.LayoutParams(dp(a, 50), dp(a, 50)));
         CreatorsApi.loadAvatar(avatar, ch.optString("avatar", ""), d);
 
         LinearLayout texts = new LinearLayout(a);
@@ -264,22 +311,18 @@ public final class CreatorsUi {
         TextView name = text(a, ch.optString("name", ""), 15, Color.WHITE, true);
         name.setSingleLine(true);
         name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        if (badge) {
-            // verified badge right after the creator's name
-            LinearLayout nameRow = new LinearLayout(a);
-            nameRow.setGravity(Gravity.CENTER_VERTICAL);
-            nameRow.addView(name, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            ImageView check = new ImageView(a);
-            check.setImageResource(R.drawable.skayber_verified_badge);
-            check.setContentDescription("قناة موثقة");
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(a, 18), dp(a, 18));
-            clp.setMarginStart(dp(a, 5));
-            nameRow.addView(check, clp);
-            texts.addView(nameRow);
-        } else {
-            texts.addView(name);
-        }
+        // verified badge right after the creator's name
+        LinearLayout nameRow = new LinearLayout(a);
+        nameRow.setGravity(Gravity.CENTER_VERTICAL);
+        nameRow.addView(name, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        ImageView check = new ImageView(a);
+        check.setImageResource(R.drawable.skayber_verified_badge);
+        check.setContentDescription("قناة موثقة");
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(dp(a, 24), dp(a, 24));
+        clp.setMarginStart(dp(a, 5));
+        nameRow.addView(check, clp);
+        texts.addView(nameRow);
         String shown = url.replace("https://www.youtube.com/", "");
         TextView link = text(a, shown, 11, GRAY, false);
         link.setSingleLine(true);
@@ -288,46 +331,10 @@ public final class CreatorsUi {
         link.setTextDirection(View.TEXT_DIRECTION_LTR);
         texts.addView(link);
 
-        if (!compact) row.setOnClickListener(v -> {
+        row.setOnClickListener(v -> {
             if (url.startsWith("https://www.youtube.com/")) Tools.openURL(a, url);
         });
         return row;
-    }
-
-    /**
-     * Tap: open the request form. Holding the button for ADMIN_HOLD_MS: open the moderation login.
-     */
-    private static void bindAddButton(Activity a, View button) {
-        final Handler handler = new Handler(Looper.getMainLooper());
-        final boolean[] adminOpened = {false};
-        final Runnable openAdmin = () -> {
-            adminOpened[0] = true;
-            button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            showAdminLogin(a);
-        };
-        button.setOnTouchListener((v, e) -> {
-            switch (e.getActionMasked()) {
-                case MotionEvent.ACTION_DOWN:
-                    adminOpened[0] = false;
-                    handler.postDelayed(openAdmin, ADMIN_HOLD_MS);
-                    break;
-                case MotionEvent.ACTION_MOVE:
-                    if (e.getX() < 0 || e.getY() < 0 || e.getX() > v.getWidth() || e.getY() > v.getHeight())
-                        handler.removeCallbacks(openAdmin);
-                    break;
-                case MotionEvent.ACTION_UP:
-                case MotionEvent.ACTION_CANCEL:
-                    handler.removeCallbacks(openAdmin);
-                    break;
-                default:
-                    break;
-            }
-            return false; // let the normal click work
-        });
-        button.setOnClickListener(v -> {
-            if (adminOpened[0]) return;
-            showRequestForm(a);
-        });
     }
 
     // ------------------------------------------------------------------ request form
@@ -343,7 +350,7 @@ public final class CreatorsUi {
         card.setBackground(rounded(BG, 22 * d, BORDER, d));
 
         card.addView(text(a, "طلب إضافة قناة", 18, Color.WHITE, true));
-        TextView hint = text(a, "سيتم مراجعة طلبك وإذا تم قبوله ستظهر قناتك للجميع.", 12, GRAY, false);
+        TextView hint = text(a, "سيُنسخ طلبك ويفتح الديسكورد، الصقه هناك للمراجعة.", 12, GRAY, false);
         card.addView(hint, matchWrap(a, 4));
 
         EditText name = input(a, "اسم القناة", InputType.TYPE_CLASS_TEXT);
@@ -369,305 +376,21 @@ public final class CreatorsUi {
             String n = name.getText().toString().trim();
             String normalized = normalizeChannelUrl(link.getText().toString());
             if (n.length() < 2) {
-                Toast.makeText(a, CreatorsApi.message("bad_name"), Toast.LENGTH_SHORT).show();
+                Toast.makeText(a, "اكتب اسم القناة", Toast.LENGTH_SHORT).show();
                 return;
             }
             if (normalized == null) {
-                Toast.makeText(a, CreatorsApi.message("bad_url"), Toast.LENGTH_LONG).show();
+                Toast.makeText(a, "الرابط يجب أن يكون رابط قناة يوتيوب، مثال: https://www.youtube.com/@name", Toast.LENGTH_LONG).show();
                 return;
             }
-            send.setEnabled(false);
-            send.setAlpha(0.5f);
-            try {
-                JSONObject body = new JSONObject();
-                body.put("name", n);
-                body.put("url", normalized);
-                CreatorsApi.call(a, "POST", "/api/submit", body, null, (res, err) -> {
-                    if (err == null) {
-                        Toast.makeText(a, "تم إرسال الطلب، بانتظار المراجعة", Toast.LENGTH_LONG).show();
-                        dialog.dismiss();
-                    } else {
-                        send.setEnabled(true);
-                        send.setAlpha(1f);
-                        Toast.makeText(a, CreatorsApi.message(err), Toast.LENGTH_LONG).show();
-                    }
-                });
-            } catch (JSONException e) {
-                send.setEnabled(true);
-                send.setAlpha(1f);
-            }
+            ClipboardManager clip = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+            clip.setPrimaryClip(ClipData.newPlainText("Skayber",
+                    "طلب إضافة قناة\nالاسم: " + n + "\nالرابط: " + normalized));
+            Toast.makeText(a, "تم نسخ الطلب، الصقه في الديسكورد", Toast.LENGTH_LONG).show();
+            dialog.dismiss();
+            Tools.openURL(a, DISCORD_URL);
         });
 
         showCard(a, dialog, card, 420, 0);
-    }
-
-    // ------------------------------------------------------------------ moderation
-
-    private static void showAdminLogin(Activity a) {
-        final float d = density(a);
-        final Dialog dialog = baseDialog(a, false);
-
-        LinearLayout card = new LinearLayout(a);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        card.setPadding(dp(a, 16), dp(a, 14), dp(a, 16), dp(a, 14));
-        card.setBackground(rounded(BG, 22 * d, BORDER, d));
-
-        card.addView(text(a, "صفحة المراجعة", 18, Color.WHITE, true));
-        EditText pw = input(a, "كلمة المرور",
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        pw.setTextDirection(View.TEXT_DIRECTION_LTR);
-        card.addView(pw, matchWrap(a, 12));
-
-        LinearLayout buttons = new LinearLayout(a);
-        TextView enter = pill(a, "دخول", RED);
-        TextView cancel = pill(a, "إلغاء", 0xFF3A2A2A);
-        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        blp.setMargins(dp(a, 4), 0, dp(a, 4), 0);
-        buttons.addView(enter, blp);
-        buttons.addView(cancel, new LinearLayout.LayoutParams(blp));
-        card.addView(buttons, matchWrap(a, 14));
-
-        cancel.setOnClickListener(v -> dialog.dismiss());
-        enter.setOnClickListener(v -> {
-            String password = pw.getText().toString();
-            if (password.isEmpty()) return;
-            enter.setEnabled(false);
-            enter.setAlpha(0.5f);
-            try {
-                JSONObject body = new JSONObject();
-                body.put("password", password);
-                CreatorsApi.call(a, "POST", "/api/admin/login", body, null, (res, err) -> {
-                    if (err == null) {
-                        String token = res.optString("token", "");
-                        dialog.dismiss();
-                        showAdminPanel(a, token);
-                    } else {
-                        enter.setEnabled(true);
-                        enter.setAlpha(1f);
-                        pw.setText("");
-                        Toast.makeText(a, CreatorsApi.message(err), Toast.LENGTH_LONG).show();
-                    }
-                });
-            } catch (JSONException e) {
-                enter.setEnabled(true);
-                enter.setAlpha(1f);
-            }
-        });
-
-        showCard(a, dialog, card, 380, 0);
-    }
-
-    private static final class Panel {
-        Activity activity;
-        Dialog dialog;
-        String token;
-        LinearLayout list;
-        TextView[] tabs = new TextView[3];
-        int tab = 0;
-        JSONObject state;
-    }
-
-    private static void showAdminPanel(Activity a, String token) {
-        final float d = density(a);
-        final Panel p = new Panel();
-        p.activity = a;
-        p.token = token;
-        p.dialog = baseDialog(a, true);
-
-        LinearLayout root = new LinearLayout(a);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        root.setBackgroundColor(0xFF0B0707);
-        root.setPadding(dp(a, 12), dp(a, 8), dp(a, 12), dp(a, 8));
-
-        LinearLayout header = new LinearLayout(a);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text(a, "مراجعة صناع المحتوى", 18, Color.WHITE, true);
-        header.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView refresh = pill(a, "تحديث", 0xFF3A2A2A);
-        TextView exit = pill(a, "خروج", RED);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.setMarginStart(dp(a, 8));
-        header.addView(refresh, hlp);
-        header.addView(exit, new LinearLayout.LayoutParams(hlp));
-        root.addView(header);
-
-        LinearLayout tabBar = new LinearLayout(a);
-        String[] names = {"الطلبات", "المعتمدة", "المحظورون"};
-        for (int i = 0; i < 3; i++) {
-            final int index = i;
-            TextView t = text(a, names[i], 14, Color.WHITE, true);
-            t.setGravity(Gravity.CENTER);
-            t.setPadding(0, dp(a, 9), 0, dp(a, 9));
-            t.setOnClickListener(v -> { p.tab = index; render(p); });
-            p.tabs[i] = t;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(a, 3), dp(a, 8), dp(a, 3), 0);
-            tabBar.addView(t, lp);
-        }
-        root.addView(tabBar);
-
-        ScrollView scroll = new ScrollView(a);
-        p.list = new LinearLayout(a);
-        p.list.setOrientation(LinearLayout.VERTICAL);
-        p.list.setPadding(0, dp(a, 6), 0, dp(a, 16));
-        scroll.addView(p.list);
-        root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        exit.setOnClickListener(v -> p.dialog.dismiss());
-        refresh.setOnClickListener(v -> loadState(p));
-        p.dialog.setContentView(root);
-        p.dialog.show();
-        loadState(p);
-    }
-
-    private static void loadState(Panel p) {
-        final Activity a = p.activity;
-        CreatorsApi.call(a, "GET", "/api/admin/state", null, p.token, (res, err) -> {
-            if (!p.dialog.isShowing()) return;
-            if (err != null) {
-                Toast.makeText(a, CreatorsApi.message(err), Toast.LENGTH_LONG).show();
-                if (err.equals("unauthorized")) p.dialog.dismiss();
-                return;
-            }
-            p.state = res;
-            render(p);
-        });
-    }
-
-    private static void render(Panel p) {
-        final Activity a = p.activity;
-        final float d = density(a);
-        if (p.state == null) return;
-        JSONArray pending = p.state.optJSONArray("pending");
-        JSONArray approved = p.state.optJSONArray("approved");
-        JSONArray bans = p.state.optJSONArray("bans");
-        JSONArray[] sets = {pending, approved, bans};
-        String[] names = {"الطلبات", "المعتمدة", "المحظورون"};
-        for (int i = 0; i < 3; i++) {
-            int count = sets[i] == null ? 0 : sets[i].length();
-            p.tabs[i].setText(names[i] + " (" + count + ")");
-            p.tabs[i].setBackground(rounded(i == p.tab ? RED : TILE, 14 * d, i == p.tab ? 0 : TILE_BORDER, d));
-        }
-
-        p.list.removeAllViews();
-        JSONArray current = sets[p.tab];
-        if (current == null || current.length() == 0) {
-            TextView empty = text(a, "لا يوجد شيء هنا", 14, GRAY, false);
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(0, dp(a, 30), 0, 0);
-            p.list.addView(empty);
-            return;
-        }
-        for (int i = 0; i < current.length(); i++) {
-            JSONObject item = current.optJSONObject(i);
-            if (item == null) continue;
-            if (p.tab == 2) p.list.addView(banRow(p, item), matchWrap(a, 6));
-            else p.list.addView(adminRow(p, item, p.tab == 0), matchWrap(a, 6));
-        }
-    }
-
-    private static View adminRow(Panel p, JSONObject item, boolean isPending) {
-        final Activity a = p.activity;
-        final float d = density(a);
-        final String id = item.optString("id");
-        final String ip = item.optString("ip", "");
-
-        LinearLayout box = new LinearLayout(a);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(a, 10), dp(a, 8), dp(a, 10), dp(a, 8));
-        box.setBackground(rounded(TILE, 16 * d, TILE_BORDER, d));
-
-        // picture + name; shows what the server read from YouTube (title and picture)
-        String shownName = item.optString("title", "");
-        if (shownName.isEmpty()) shownName = item.optString("name", "");
-        JSONObject view = new JSONObject();
-        try {
-            view.put("avatar", item.optString("avatar", ""));
-            view.put("name", shownName);
-            view.put("url", item.optString("url", ""));
-        } catch (JSONException ignored) {}
-        box.addView(channelRow(a, view, true, !isPending));
-
-        final String url = item.optString("url", "");
-        TextView link = text(a, url, 12, 0xFF64B5F6, false);
-        link.setTextDirection(View.TEXT_DIRECTION_LTR);
-        link.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        link.setOnClickListener(v -> Tools.openURL(a, url));
-        box.addView(link, matchWrap(a, 6));
-
-        String sent = item.optString("name", "");
-        if (!sent.isEmpty() && !sent.equals(shownName))
-            box.addView(text(a, "الاسم المكتوب: " + sent, 12, GRAY, false), matchWrap(a, 2));
-        TextView ipView = text(a, "IP: " + ip, 12, GRAY, false);
-        ipView.setTextDirection(View.TEXT_DIRECTION_LTR);
-        box.addView(ipView, matchWrap(a, 2));
-
-        LinearLayout actions = new LinearLayout(a);
-        LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        alp.setMargins(dp(a, 3), 0, dp(a, 3), 0);
-        if (isPending) {
-            TextView accept = pill(a, "قبول", GREEN);
-            TextView reject = pill(a, "رفض", 0xFF5A3A3A);
-            TextView ban = pill(a, "حظر IP", 0xFF8E1B1B);
-            actions.addView(accept, alp);
-            actions.addView(reject, new LinearLayout.LayoutParams(alp));
-            actions.addView(ban, new LinearLayout.LayoutParams(alp));
-            accept.setOnClickListener(v -> adminAction(p, "/api/admin/approve", "id", id));
-            reject.setOnClickListener(v -> adminAction(p, "/api/admin/reject", "id", id));
-            ban.setOnClickListener(v -> confirmBan(p, id, ip));
-        } else {
-            TextView remove = pill(a, "حذف من القائمة", 0xFF5A3A3A);
-            TextView ban = pill(a, "حظر IP", 0xFF8E1B1B);
-            actions.addView(remove, alp);
-            actions.addView(ban, new LinearLayout.LayoutParams(alp));
-            remove.setOnClickListener(v -> adminAction(p, "/api/admin/remove", "id", id));
-            ban.setOnClickListener(v -> confirmBan(p, id, ip));
-        }
-        box.addView(actions, matchWrap(a, 8));
-        return box;
-    }
-
-    private static View banRow(Panel p, JSONObject item) {
-        final Activity a = p.activity;
-        final float d = density(a);
-        final String ip = item.optString("ip", "");
-
-        LinearLayout row = new LinearLayout(a);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(a, 12), dp(a, 8), dp(a, 12), dp(a, 8));
-        row.setBackground(rounded(TILE, 16 * d, TILE_BORDER, d));
-        TextView t = text(a, ip, 15, Color.WHITE, true);
-        t.setTextDirection(View.TEXT_DIRECTION_LTR);
-        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView unban = pill(a, "إلغاء الحظر", GREEN);
-        unban.setOnClickListener(v -> adminAction(p, "/api/admin/unban", "ip", ip));
-        row.addView(unban);
-        return row;
-    }
-
-    private static void confirmBan(Panel p, String id, String ip) {
-        new AlertDialog.Builder(p.activity)
-                .setTitle("حظر الجهاز")
-                .setMessage("سيتم منع هذا الـ IP من إرسال أي طلبات، وحذف طلباته المعلّقة.\n" + ip)
-                .setPositiveButton("حظر", (dlg, w) -> adminAction(p, "/api/admin/ban", "id", id))
-                .setNegativeButton("إلغاء", null)
-                .show();
-    }
-
-    private static void adminAction(Panel p, String path, String key, String value) {
-        try {
-            JSONObject body = new JSONObject();
-            body.put(key, value);
-            CreatorsApi.call(p.activity, "POST", path, body, p.token, (res, err) -> {
-                if (err != null) {
-                    Toast.makeText(p.activity, CreatorsApi.message(err), Toast.LENGTH_LONG).show();
-                    if (err.equals("unauthorized")) { p.dialog.dismiss(); return; }
-                }
-                loadState(p);
-            });
-        } catch (JSONException ignored) {}
     }
 }

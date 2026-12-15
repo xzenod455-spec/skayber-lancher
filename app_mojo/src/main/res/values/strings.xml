@@ -576,6 +576,6 @@
     <string name="launcher_settings_desc">Settings</string>
     <string name="launcher_edit_desc">Edit</string>
     <string name="creators_button">صناع المحتوى</string>
-    <!-- Address of your creators server (see creators_server/README.md). Must be https. -->
-    <string name="creators_server_url" translatable="false">https://YOUR-SERVER.example.com</string>
+    <!-- Raw https link to creators.json (filled automatically by the GitHub build). -->
+    <string name="creators_list_url" translatable="false"></string>
 </resources>
