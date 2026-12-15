@@ -65,7 +65,7 @@ android {
     }
 
     defaultConfig {
-        applicationId "com.skayber.launcher"
+        applicationId "com.skayber.launcher2"
         minSdkVersion 21
         targetSdkVersion 36
         versionCode getDateSeconds()
@@ -95,8 +95,8 @@ android {
             shrinkResources false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.customDebug
-            resValue 'string', 'application_package', 'com.skayber.launcher.debug'
-            resValue 'string', 'storageProviderAuthorities', 'com.skayber.launcher.scoped.gamefolder.debug'
+            resValue 'string', 'application_package', 'com.skayber.launcher2.debug'
+            resValue 'string', 'storageProviderAuthorities', 'com.skayber.launcher2.scoped.gamefolder.debug'
         }
         proguard {
             initWith debug
@@ -116,8 +116,8 @@ android {
             // defaultConfig already set
             // multiDexEnabled = true
             // debuggable = true
-            resValue 'string', 'storageProviderAuthorities', 'com.skayber.launcher.scoped.gamefolder'
-            resValue 'string', 'application_package', 'com.skayber.launcher'
+            resValue 'string', 'storageProviderAuthorities', 'com.skayber.launcher2.scoped.gamefolder'
+            resValue 'string', 'application_package', 'com.skayber.launcher2'
         }
         gplay {
             initWith release
