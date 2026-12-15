@@ -1,5 +1,6 @@
 package git.artdeell.mojo.fragments;
 
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
@@ -8,8 +9,12 @@ import android.view.ViewGroup;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.Spinner;
+import android.widget.Switch;
 import android.widget.TextView;
+
+import androidx.appcompat.widget.SwitchCompat;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -82,7 +87,50 @@ final class SkayberEditorTabs {
                 panel.getPaddingRight(), panel.getPaddingBottom());
         panel.addView(bar, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height));
         bar.setTranslationY(-(height + Math.round(8 * d)));
+        panel.setBackground(box(0xFF100A0A, 22 * d, 0xFF7A1C1C, d));
+        int side = Math.round(12 * d);
+        panel.setPadding(side, panel.getPaddingTop(), side, side);
+        for (View row : rows) style(row, d);
         select(rows, section, hidden, tabs, 0, d);
+    }
+
+    private static GradientDrawable box(int color, float radius, int stroke, float d) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(radius);
+        g.setStroke(Math.max(1, Math.round(d)), stroke);
+        return g;
+    }
+
+    /** Rounded black-and-red look for each control, whatever row it sits in. */
+    private static void style(View v, float d) {
+        int h = Math.round(12 * d), w = Math.round(6 * d);
+        ColorStateList tint = new ColorStateList(
+                new int[][]{{android.R.attr.state_checked}, {}}, new int[]{0xFFE53935, 0xFF8A7A7A});
+        if (v instanceof CompoundButton) {
+            v.setBackground(box(0xFF1D1010, 16 * d, 0xFF4A1818, d));
+            v.setPadding(h, h, h, h);
+            if (v instanceof Switch) {
+                ((Switch) v).setThumbTintList(tint);
+                ((Switch) v).setTrackTintList(tint);
+            } else if (v instanceof SwitchCompat) {
+                ((SwitchCompat) v).setThumbTintList(tint);
+                ((SwitchCompat) v).setTrackTintList(tint);
+            } else {
+                ((CompoundButton) v).setButtonTintList(tint);
+            }
+        } else if (v instanceof EditText || v instanceof Spinner) {
+            v.setBackground(box(0xFF241111, 14 * d, 0xFF8E2424, d));
+            v.setPadding(w, h, w, h);
+        } else if (v instanceof SeekBar) {
+            ((SeekBar) v).setThumbTintList(ColorStateList.valueOf(0xFFE53935));
+            ((SeekBar) v).setProgressTintList(ColorStateList.valueOf(0xFFE53935));
+        } else if (v instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) v;
+            for (int i = 0; i < group.getChildCount(); i++) style(group.getChildAt(i), d);
+        } else if (v instanceof TextView) {
+            ((TextView) v).setTextColor(0xFFFF6B6B);
+        }
     }
 
     private static void select(List<View> rows, List<Integer> section, List<View> hidden,

@@ -135,7 +135,19 @@ public class MainMenuFragment extends Fragment {
             public void onFragmentViewCreated(@NonNull FragmentManager manager, @NonNull Fragment f,
                                               @NonNull View v, @Nullable Bundle state) {
                 // other screens (account sign-in and so on) get Skayber buttons
-                if(!(f instanceof MainMenuFragment) && isAccountScreen(v)) v.setVisibility(View.INVISIBLE);
+                if(!(f instanceof MainMenuFragment)) {
+                    if(isAccountScreen(v)) v.setVisibility(View.INVISIBLE);
+                    else v.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                        @Override public boolean onPreDraw() {
+                            v.getViewTreeObserver().removeOnPreDrawListener(this);
+                            if(isAccountScreen(v)) {
+                                v.setVisibility(View.INVISIBLE);
+                                return false; // skip this frame, the old screen never shows
+                            }
+                            return true;
+                        }
+                    });
+                }
                 if(!(f instanceof MainMenuFragment)) v.post(() -> {
                     if(f.getView() == v && !showAccountChooser(f, v)) styleButtons(v);
                 });
@@ -172,7 +184,16 @@ public class MainMenuFragment extends Fragment {
             if(label.contains("microsoft") || label.contains("مايكروسوفت")) microsoft = true;
             else if(label.contains("local") || label.contains("محلي")) local = true;
         }
-        return microsoft && local;
+        boolean account = microsoft && local;
+        if(account) {
+            // even for a single frame the old buttons must not show: make them invisible-by-color
+            for(TextView b : buttons) {
+                b.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+                b.setTextColor(android.graphics.Color.TRANSPARENT);
+                b.setShadowLayer(0, 0, 0, 0);
+            }
+        }
+        return account;
     }
 
     /** Shows the account type screen as a card with tiles. Returns false on any other screen. */

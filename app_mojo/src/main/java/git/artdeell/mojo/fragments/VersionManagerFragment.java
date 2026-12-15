@@ -922,6 +922,7 @@ public class VersionManagerFragment extends Fragment {
         addTool(bar, "↻", v -> { if (refreshInstalled != null) refreshInstalled.run(); });
         addTool(bar, "⬇ تنزيل", v -> buildBrowse(kind));
         addTool(bar, "+ استيراد", v -> importLauncher.launch(new String[]{"*/*"}));
+        if (kind == KIND_MODS) addTool(bar, "⚡ أداء", v -> installPerformanceMods());
         final EditText filter = field("بحث", "");
         bar.addView(filter, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         col.addView(bar);
@@ -995,6 +996,57 @@ public class VersionManagerFragment extends Fragment {
                 .show());
         row.addView(del);
         return row;
+    }
+
+    /** One tap: downloads the lightweight performance mods that fit the chosen version and loader. */
+    private void installPerformanceMods() {
+        if (busy) { toast("انتظر لين يخلص التنزيل الحالي"); return; }
+        final String ver = prefs.getString(key("ver"), "").trim();
+        final String loader = prefs.getString(key("loader"), "fabric");
+        if (ver.isEmpty()) {
+            toast("اضغط تنزيل، اكتب الإصدار مثل 1.20.1، وابحث مرة وحدة. بعدها جرّب هذا الزر.");
+            return;
+        }
+        final String[] slugs;
+        if (loader.equals("fabric") || loader.equals("quilt")) {
+            slugs = new String[]{"sodium", "lithium", "ferritecore", "modernfix", "immediatelyfast"};
+        } else if (loader.equals("neoforge") || loader.equals("forge")) {
+            slugs = new String[]{"embeddium", "ferritecore", "modernfix"};
+        } else {
+            toast("هذا اللودر ما بيه مودات أداء جاهزة. غيّره إلى Fabric أو Forge.");
+            return;
+        }
+        busy = true;
+        missedDeps = 0;
+        setStatus("جاري تنزيل مودات الأداء...");
+        io.execute(() -> {
+            File dir = new File(gameDir, SUBDIR[KIND_MODS]);
+            dir.mkdirs();
+            int ok = 0;
+            StringBuilder names = new StringBuilder();
+            Set<String> seen = new HashSet<>();
+            for (String slug : slugs) {
+                try {
+                    Item it = new Item();
+                    it.id = slug;
+                    it.title = slug;
+                    mrInstall(it, dir, KIND_MODS, ver, loader, 0, seen);
+                    ok++;
+                    names.append(slug).append(" ");
+                } catch (Exception ignored) {
+                    // not every mod exists for every version; skip it
+                }
+            }
+            final int total = ok;
+            final String list = names.toString().trim();
+            runUi(() -> {
+                busy = false;
+                if (refreshInstalled != null) refreshInstalled.run();
+                setStatus(total == 0 ? "ما لقيت مودات أداء تناسب " + ver + " و" + loader
+                        : "تم تنزيل " + total + ": " + list);
+                toast(total == 0 ? "ما لقيت شي مناسب" : "تم تنزيل " + total + " مودات أداء");
+            });
+        });
     }
 
     private void loadIcon(final ImageView target, final String url) {
