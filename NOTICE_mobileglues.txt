@@ -1,0 +1,3 @@
+Skayber Launcher bundles libmobileglues.so from MobileGlues (MobileGL-Dev), licensed under LGPL-2.1.
+Source: https://github.com/MobileGL-Dev/MobileGlues  — license text: assets/licenses/mobileglues-lgplv2.1-license.txt
+Obtained from the ZalithLauncher 2.9.3 arm64-v8a APK (the library is unmodified).

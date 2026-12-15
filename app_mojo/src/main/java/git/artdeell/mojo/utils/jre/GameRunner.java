@@ -203,6 +203,11 @@ public class GameRunner {
 
             boolean isGl4es = renderer instanceof GLESRenderSpec.GL4ESRenderSpec;
             RenderSpec ltw = GameRenderer.getKnownRenderer(Renderers.LTW_RENDERER);
+            if (ltw == null || !ltw.compatibleDevice(activity)) {
+                // Skayber: LTW unavailable -> fall back to MobileGlues
+                RenderSpec mg = GameRenderer.getKnownRenderer(Renderers.MOBILEGLUES_RENDERER);
+                if (mg != null && mg.compatibleDevice(activity)) ltw = mg;
+            }
             boolean ltwSupported = ltw != null && ltw.compatibleDevice(activity);
             // Block Sodium from running with GL4ES on 1.17+
             if(!isCompatContext(versionInfo) && isGl4es && hasSodium(gamedir)) {

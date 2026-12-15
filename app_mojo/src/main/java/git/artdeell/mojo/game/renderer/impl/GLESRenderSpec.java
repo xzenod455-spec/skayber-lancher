@@ -60,6 +60,44 @@ public abstract class GLESRenderSpec implements RenderSpec {
         }
     }
 
+    /** Skayber: MobileGlues (OpenGL 4.0 over GLES 3). libmobileglues.so is LGPL-2.1 (MobileGL-Dev). */
+    public static class MobileGluesRenderSpec extends GLESRenderSpec {
+        public boolean compatibleDevice(Context context) {
+            return JREUtils.getDetectedVersion() >= 3 && new File(Tools.NATIVE_LIB_DIR, this.library()).exists();
+        }
+        public void setupEnvironment(Context context, Map<String, String> envMap) {
+            super.setupEnvironment(context, envMap);
+            File dir = new File(Tools.DIR_CACHE, "mobileglues");
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+            envMap.put("MG_DIR_PATH", dir.getAbsolutePath());
+        }
+        public String name() { return "MobileGlues"; }
+        public int displayName() { return R.string.mcl_setting_renderer_mobileglues; }
+        public String tag() { return Renderers.MOBILEGLUES_RENDERER; }
+        public String library() { return "libmobileglues.so"; }
+        protected int glesVersion() { return 3; }
+    }
+
+    /** Skayber: Krypton Wrapper (NG-GL4ES) taken from Zalith Launcher 2 (GPL-3.0). */
+    public static class KryptonRenderSpec extends GLESRenderSpec {
+        public boolean compatibleDevice(Context context) {
+            return JREUtils.getDetectedVersion() >= 3 && new File(Tools.NATIVE_LIB_DIR, this.library()).exists();
+        }
+        public void setupEnvironment(Context context, Map<String, String> envMap) {
+            super.setupEnvironment(context, envMap);
+            envMap.put("LIBGL_USE_MC_COLOR", "1");
+            envMap.put("LIBGL_GL", "31");
+            envMap.put("LIBGL_ES", "3");
+            envMap.put("LIBGL_NORMALIZE", "1");
+        }
+        public String name() { return "Krypton Wrapper"; }
+        public int displayName() { return R.string.mcl_setting_renderer_krypton; }
+        public String tag() { return Renderers.KRYPTON_RENDERER; }
+        public String library() { return "libng_gl4es.so"; }
+        protected int glesVersion() { return 3; }
+    }
+
     public static class GL4ESRenderSpec extends GLESRenderSpec {
         public boolean compatibleDevice(Context context) {
             return true;

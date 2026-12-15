@@ -1,0 +1,1 @@
+Krypton Wrapper (libng_gl4es.so) is taken from Zalith Launcher 2 v2.9.3 (NG-GL4ES-release.aar), GPL-3.0. Keep Zalith/NG-GL4ES attribution.
