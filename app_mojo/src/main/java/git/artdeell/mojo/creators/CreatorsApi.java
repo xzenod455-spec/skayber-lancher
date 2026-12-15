@@ -58,6 +58,20 @@ public final class CreatorsApi {
                     result = new JSONObject();
                 }
             }
+            // channels accepted from the review screen
+            String db = CreatorsFirebase.db(app);
+            if (!db.isEmpty()) {
+                try {
+                    String body = CreatorsFirebase.http("GET", db + "/channels.json", null);
+                    if (body != null && !body.trim().equals("null")) {
+                        JSONObject accepted = new JSONObject(body);
+                        org.json.JSONArray list = result.optJSONArray("channels");
+                        if (list == null) result.put("channels", list = new org.json.JSONArray());
+                        java.util.Iterator<String> keys = accepted.keys();
+                        while (keys.hasNext()) list.put(accepted.getJSONObject(keys.next()));
+                    }
+                } catch (Exception ignored) {}
+            }
             final JSONObject r = result;
             MAIN.post(() -> cb.onDone(r));
         });

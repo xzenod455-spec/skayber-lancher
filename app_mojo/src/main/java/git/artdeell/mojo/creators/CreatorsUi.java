@@ -2,8 +2,6 @@ package git.artdeell.mojo.creators;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
@@ -53,8 +51,6 @@ public final class CreatorsUi {
     private static final Pattern HANDLE = Pattern.compile("^@[\\w.\\-]{3,60}$");
     private static final Pattern CHANNEL_ID = Pattern.compile("^UC[\\w-]{22}$");
     private static final Pattern LEGACY_NAME = Pattern.compile("^[\\w.\\-]{1,60}$");
-
-    private static final String DISCORD_URL = "https://discord.gg/2k9Bnyztga";
 
     private CreatorsUi() {}
 
@@ -180,6 +176,9 @@ public final class CreatorsUi {
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.setMarginStart(dp(a, 8));
         header.addView(title, tlp);
+        TextView review = pill(a, "مراجعة الطلبات", TILE);
+        review.setOnClickListener(v -> askCode(a));
+        header.addView(review);
         TextView close = text(a, "✕", 20, GRAY, true);
         close.setPadding(dp(a, 12), dp(a, 4), dp(a, 12), dp(a, 4));
         close.setOnClickListener(v -> dialog.dismiss());
@@ -337,6 +336,124 @@ public final class CreatorsUi {
         return row;
     }
 
+    // ------------------------------------------------------------------ review (admin)
+
+    private static void askCode(Activity a) {
+        if (CreatorsFirebase.db(a).isEmpty()) {
+            Toast.makeText(a, "الطلبات غير مفعّلة بعد", Toast.LENGTH_LONG).show();
+            return;
+        }
+        final float d = density(a);
+        final Dialog dialog = baseDialog(a, false);
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        card.setPadding(dp(a, 16), dp(a, 14), dp(a, 16), dp(a, 14));
+        card.setBackground(rounded(BG, 22 * d, BORDER, d));
+        card.addView(text(a, "اكتب رمز المراجعة", 18, Color.WHITE, true));
+        EditText code = input(a, "الرمز", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        card.addView(code, matchWrap(a, 10));
+        TextView ok = pill(a, "دخول", RED);
+        card.addView(ok, matchWrap(a, 10));
+        ok.setOnClickListener(v -> {
+            ok.setEnabled(false);
+            CreatorsFirebase.signIn(a, code.getText().toString().trim(), token -> {
+                ok.setEnabled(true);
+                if (!dialog.isShowing()) return;
+                if (token == null) {
+                    Toast.makeText(a, "الرمز غلط أو ماكو اتصال", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                dialog.dismiss();
+                showReview(a, token);
+            });
+        });
+        showCard(a, dialog, card, 360, 0);
+    }
+
+    private static void showReview(Activity a, String token) {
+        final float d = density(a);
+        final Dialog dialog = baseDialog(a, false);
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        card.setPadding(dp(a, 14), dp(a, 12), dp(a, 14), dp(a, 12));
+        card.setBackground(rounded(BG, 22 * d, BORDER, d));
+        card.addView(text(a, "طلبات القنوات", 18, Color.WHITE, true));
+        ScrollView scroll = new ScrollView(a);
+        LinearLayout list = new LinearLayout(a);
+        list.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(list);
+        card.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        TextView close = pill(a, "إغلاق", 0xFF3A2A2A);
+        close.setOnClickListener(v -> dialog.dismiss());
+        card.addView(close, matchWrap(a, 8));
+        list.addView(text(a, "جاري التحميل...", 14, GRAY, false));
+        showCard(a, dialog, card, 480, Math.round(a.getResources().getDisplayMetrics().heightPixels * 0.9f));
+
+        final String db = CreatorsFirebase.db(a);
+        CreatorsFirebase.async("GET", db + "/requests.json?auth=" + token, null, res -> {
+            if (!dialog.isShowing()) return;
+            list.removeAllViews();
+            if (res == null) {
+                list.addView(text(a, "تعذر تحميل الطلبات", 14, GRAY, false));
+                return;
+            }
+            JSONObject all = null;
+            try { if (!res.trim().equals("null")) all = new JSONObject(res); } catch (Exception ignored) {}
+            if (all == null || all.length() == 0) {
+                list.addView(text(a, "ماكو طلبات", 14, GRAY, false));
+                return;
+            }
+            java.util.Iterator<String> keys = all.keys();
+            while (keys.hasNext()) {
+                String id = keys.next();
+                JSONObject r = all.optJSONObject(id);
+                if (r != null) list.addView(requestRow(a, db, token, id, r), matchWrap(a, 8));
+            }
+        });
+    }
+
+    private static View requestRow(Activity a, String db, String token, String id, JSONObject r) {
+        float d = density(a);
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(a, 10), dp(a, 8), dp(a, 10), dp(a, 8));
+        box.setBackground(rounded(TILE, 16 * d, TILE_BORDER, d));
+        String name = r.optString("name");
+        String url = normalizeChannelUrl(r.optString("url"));
+        box.addView(text(a, name, 15, Color.WHITE, true));
+        box.addView(text(a, url == null ? "رابط غير صالح" : url, 12, GRAY, false));
+        if (url != null) box.setOnClickListener(v -> Tools.openURL(a, url));
+
+        LinearLayout buttons = new LinearLayout(a);
+        TextView accept = pill(a, "قبول", GREEN);
+        TextView reject = pill(a, "رفض", RED);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(dp(a, 4), 0, dp(a, 4), 0);
+        buttons.addView(accept, lp);
+        buttons.addView(reject, new LinearLayout.LayoutParams(lp));
+        box.addView(buttons, matchWrap(a, 8));
+
+        final String auth = ".json?auth=" + token;
+        Runnable remove = () -> CreatorsFirebase.async("DELETE", db + "/requests/" + id + auth, null, res -> {
+            if (res != null) box.setVisibility(View.GONE);
+            else Toast.makeText(a, "فشلت العملية", Toast.LENGTH_SHORT).show();
+        });
+        reject.setOnClickListener(v -> remove.run());
+        accept.setOnClickListener(v -> {
+            if (url == null) return;
+            String body;
+            try { body = new JSONObject().put("name", name).put("url", url).toString(); }
+            catch (Exception e) { return; }
+            CreatorsFirebase.async("PUT", db + "/channels/" + id + auth, body, res -> {
+                if (res != null) remove.run();
+                else Toast.makeText(a, "فشل القبول", Toast.LENGTH_SHORT).show();
+            });
+        });
+        return box;
+    }
+
     // ------------------------------------------------------------------ request form
 
     private static void showRequestForm(Activity a) {
@@ -350,7 +467,7 @@ public final class CreatorsUi {
         card.setBackground(rounded(BG, 22 * d, BORDER, d));
 
         card.addView(text(a, "طلب إضافة قناة", 18, Color.WHITE, true));
-        TextView hint = text(a, "سيُنسخ طلبك ويفتح الديسكورد، الصقه هناك للمراجعة.", 12, GRAY, false);
+        TextView hint = text(a, "يوصل طلبك للمشرف حتى يراجعه.", 12, GRAY, false);
         card.addView(hint, matchWrap(a, 4));
 
         EditText name = input(a, "اسم القناة", InputType.TYPE_CLASS_TEXT);
@@ -383,12 +500,22 @@ public final class CreatorsUi {
                 Toast.makeText(a, "الرابط يجب أن يكون رابط قناة يوتيوب، مثال: https://www.youtube.com/@name", Toast.LENGTH_LONG).show();
                 return;
             }
-            ClipboardManager clip = (ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
-            clip.setPrimaryClip(ClipData.newPlainText("Skayber",
-                    "طلب إضافة قناة\nالاسم: " + n + "\nالرابط: " + normalized));
-            Toast.makeText(a, "تم نسخ الطلب، الصقه في الديسكورد", Toast.LENGTH_LONG).show();
-            dialog.dismiss();
-            Tools.openURL(a, DISCORD_URL);
+            String db = CreatorsFirebase.db(a);
+            if (db.isEmpty()) {
+                Toast.makeText(a, "الطلبات غير مفعّلة بعد", Toast.LENGTH_LONG).show();
+                return;
+            }
+            String body;
+            try {
+                body = new JSONObject().put("name", n).put("url", normalized).toString();
+            } catch (Exception e) { return; }
+            send.setEnabled(false);
+            CreatorsFirebase.async("POST", db + "/requests.json", body, res -> {
+                send.setEnabled(true);
+                Toast.makeText(a, res != null ? "تم إرسال الطلب" : "فشل الإرسال، حاول مرة ثانية",
+                        Toast.LENGTH_LONG).show();
+                if (res != null) dialog.dismiss();
+            });
         });
 
         showCard(a, dialog, card, 420, 0);
