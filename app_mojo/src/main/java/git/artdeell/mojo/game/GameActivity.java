@@ -117,6 +117,8 @@ public class GameActivity extends BaseActivity implements ControlButtonMenuListe
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // same tabbed red editor panel as in the launcher (this process is separate from it)
+        git.artdeell.mojo.fragments.SkayberControlsStyle.install(getApplication());
         instance = Instances.loadSelectedInstance();
         account = Accounts.getCurrent();
         if(instance == null) {
@@ -262,6 +264,7 @@ public class GameActivity extends BaseActivity implements ControlButtonMenuListe
                 drawerLayout.closeDrawers();
             };
             navDrawer.setAdapter(gameActionArrayAdapter);
+            git.artdeell.mojo.fragments.SkayberControlsStyle.style(navDrawer);
             navDrawer.setOnItemClickListener(gameActionClickListener);
             drawerLayout.closeDrawers();
 
@@ -431,6 +434,7 @@ public class GameActivity extends BaseActivity implements ControlButtonMenuListe
 
         mControlLayout.setModifiable(true);
         navDrawer.setAdapter(ingameControlsEditorArrayAdapter);
+        git.artdeell.mojo.fragments.SkayberControlsStyle.style(navDrawer);
         navDrawer.setOnItemClickListener(ingameControlsEditorListener);
         mDrawerPullButton.setVisibility(View.VISIBLE);
         isInEditor = true;
@@ -554,6 +558,7 @@ public class GameActivity extends BaseActivity implements ControlButtonMenuListe
         }
 
         navDrawer.setAdapter(gameActionArrayAdapter);
+        git.artdeell.mojo.fragments.SkayberControlsStyle.style(navDrawer);
         navDrawer.setOnItemClickListener(gameActionClickListener);
         isInEditor = false;
     }

@@ -20,13 +20,14 @@ import androidx.core.content.ContextCompat;
 
 import git.artdeell.mojo.CustomControlsActivity;
 import git.artdeell.mojo.R;
+import git.artdeell.mojo.game.GameActivity;
 
 /** Gives the controls editor menu rounded black-and-red rows with icons. */
-final class SkayberControlsStyle implements Application.ActivityLifecycleCallbacks {
+public final class SkayberControlsStyle implements Application.ActivityLifecycleCallbacks {
     private static boolean sInstalled = false;
     private final java.util.Map<View, Boolean> mWatched = new java.util.WeakHashMap<>();
 
-    static void install(Application app) {
+    public static void install(Application app) {
         if (sInstalled) return;
         sInstalled = true;
         app.registerActivityLifecycleCallbacks(new SkayberControlsStyle());
@@ -34,7 +35,8 @@ final class SkayberControlsStyle implements Application.ActivityLifecycleCallbac
 
     @Override
     public void onActivityResumed(Activity activity) {
-        if (!(activity instanceof CustomControlsActivity)) return;
+        // the game runs in its own process, so the editor needs the same look there too
+        if (!(activity instanceof CustomControlsActivity) && !(activity instanceof GameActivity)) return;
         View root = activity.getWindow().getDecorView();
         root.post(() -> walk(root));
         // the button editor panel is created later, so watch for its key lists
@@ -57,7 +59,8 @@ final class SkayberControlsStyle implements Application.ActivityLifecycleCallbac
         }
     }
 
-    private static void style(ListView list) {
+    /** Rounded black-and-red rows with icons; safe to call again on an already styled list. */
+    public static void style(ListView list) {
         ListAdapter original = list.getAdapter();
         if (original == null || original instanceof Styled) return;
         float d = list.getResources().getDisplayMetrics().density;
