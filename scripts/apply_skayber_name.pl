@@ -14,12 +14,22 @@ sub relabel {
 }
 
 # the <application> tag
-$s =~ s{(<application\b[^>]*>)}{relabel($1)}e or die "no <application> in $f\n";
+$s =~ s{(<application\b[^>]*>)}{
+  my $a = relabel($1);
+  for my $attr ("icon", "roundIcon") {
+    $a =~ s/android:$attr\s*=\s*"[^"]*"/android:$attr="\@drawable\/skayber_logo"/
+      or $a =~ s/^(<application)/$1 android:$attr="\@drawable\/skayber_logo"/;
+  }
+  $a
+}e or die "no <application> in $f\n";
 
 # the activity (or alias) that owns the home-screen icon
 $s =~ s{(<(activity|activity-alias)\b(?:[^>"]|"[^"]*")*?(?<!/)>)(.*?</\2>)}{
   my ($open, $rest) = ($1, $3);
-  $open = relabel($open) if $rest =~ /android\.intent\.category\.LAUNCHER/;
+  if ($rest =~ /android\.intent\.category\.LAUNCHER/) {
+    $open = relabel($open);
+    $open =~ s/\s+android:(?:icon|roundIcon|banner)\s*=\s*"[^"]*"//g;
+  }
   $rest =~ s{(<intent-filter\b[^>]*?)\s+android:label\s*=\s*"[^"]*"}{$1}g
     if $rest =~ /android\.intent\.category\.LAUNCHER/;
   "$open$rest";

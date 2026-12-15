@@ -112,7 +112,7 @@
             android:drawableEnd="@drawable/spinner_arrow"
             app:drawableEndPadding="@dimen/_1sdp"
             app:drawableEndSize="@dimen/_12sdp"
-            app:drawableStartIntegerScaling="true"
+            app:drawableStartIntegerScaling="false"
             app:drawableStartSize="@dimen/_24sdp"
             app:layout_constraintBottom_toTopOf="@id/play_button"
             app:layout_constraintEnd_toStartOf="@+id/edit_profile_button"

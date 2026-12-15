@@ -80,14 +80,14 @@ public class VersionManagerFragment extends Fragment {
     private static final int SUB = 0xFFB5B5B5;
     private static final int CARD = 0xB3101010;
 
-    private static final int KIND_MODS = 0, KIND_PACKS = 1, KIND_WORLDS = 2;
-    private static final String[] SUBDIR = {"mods", "resourcepacks", "saves"};
-    private static final String[] KIND_TITLE = {"المودات", "الريسورس باكات", "العوالم"};
+    private static final int KIND_MODS = 0, KIND_PACKS = 1, KIND_WORLDS = 2, KIND_SHADERS = 3;
+    private static final String[] SUBDIR = {"mods", "resourcepacks", "saves", "shaderpacks"};
+    private static final String[] KIND_TITLE = {"المودات", "الريسورس باكات", "العوالم", "الشادر"};
     private static final String[] LOADERS = {"fabric", "forge", "neoforge", "quilt"};
     private static final String[] LOADER_NAMES = {"Fabric", "Forge", "NeoForge", "Quilt"};
 
     private static class Item {
-        String id = "", title = "", author = "", desc = "", web = "";
+        String id = "", title = "", author = "", desc = "", web = "", icon = "";
         long downloads;
         boolean cf; // true: CurseForge, false: Modrinth
     }
@@ -106,10 +106,12 @@ public class VersionManagerFragment extends Fragment {
     private EditText searchBox, versionBox;
     private TextView loaderBtn, statusView;
     private LinearLayout listBox;
+    private Runnable refreshInstalled;
+    private final ExecutorService imgIo = Executors.newFixedThreadPool(3);
     private int loaderIdx = 0;
     private boolean useCf = false;
     private volatile int missedDeps = 0;
-    private static final int[] CF_CLASS = {6, 12, 17};   // mods, resource packs, worlds
+    private static final int[] CF_CLASS = {6, 12, 17, 6552}; // mods, resource packs, worlds, shaders
     private static final int[] CF_LOADER = {4, 1, 6, 5}; // same order as LOADERS
     private int offset = 0;
     private boolean loading = false, busy = false;
@@ -222,9 +224,9 @@ public class VersionManagerFragment extends Fragment {
         rail.setOrientation(LinearLayout.VERTICAL);
         rail.setGravity(Gravity.CENTER_HORIZONTAL);
         rail.setPadding(dp(6), dp(8), dp(6), dp(8));
-        rail.setBackground(shape(CARD, 18, 0x22FFFFFF));
         LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(92), ViewGroup.LayoutParams.MATCH_PARENT);
         rlp.leftMargin = dp(8);
+        rail.setBackground(shape(CARD, 18, 0x22FFFFFF));
         root.addView(rail, rlp);
 
         addRailItem(rail, R.drawable.skayber_ic_back, "رجوع", -1);
@@ -232,6 +234,7 @@ public class VersionManagerFragment extends Fragment {
         addRailItem(rail, R.drawable.skayber_ic_box, "المودات", 1);
         addRailItem(rail, R.drawable.skayber_ic_layers, "ريسورس باك", 2);
         addRailItem(rail, R.drawable.skayber_ic_globe, "العوالم", 3);
+        addRailItem(rail, R.drawable.skayber_ic_bolt, "الشادر", 4);
 
         selectTab(0);
         return root;
@@ -240,6 +243,7 @@ public class VersionManagerFragment extends Fragment {
     @Override
     public void onDestroyView() {
         if (io != null) io.shutdownNow();
+        imgIo.shutdownNow();
         ui.removeCallbacksAndMessages(null);
         railItems.clear();
         super.onDestroyView();
@@ -249,17 +253,18 @@ public class VersionManagerFragment extends Fragment {
         LinearLayout it = new LinearLayout(ctx);
         it.setOrientation(LinearLayout.VERTICAL);
         it.setGravity(Gravity.CENTER);
-        it.setPadding(dp(4), dp(8), dp(4), dp(8));
+        it.setPadding(dp(2), 0, dp(2), 0);
         ImageView iv = new ImageView(ctx);
         iv.setImageResource(icon);
-        it.addView(iv, new LinearLayout.LayoutParams(dp(26), dp(26)));
-        TextView tv = text(label, 10.5f, SUB, false);
+        it.addView(iv, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView tv = text(label, 10f, SUB, false);
+        tv.setIncludeFontPadding(false);
         tv.setGravity(Gravity.CENTER);
         tv.setMaxLines(1);
         it.addView(tv);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(4);
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        lp.bottomMargin = dp(2);
         rail.addView(it, lp);
         if (index >= 0) railItems.add(it); else railItems.add(null);
         it.setOnClickListener(v -> {
@@ -279,7 +284,7 @@ public class VersionManagerFragment extends Fragment {
             ((TextView) it.getChildAt(1)).setTextColor(sel ? TXT : SUB);
         }
         content.removeAllViews();
-        searchBox = null; versionBox = null; loaderBtn = null; statusView = null; listBox = null;
+        searchBox = null; versionBox = null; loaderBtn = null; statusView = null; listBox = null; refreshInstalled = null;
         loading = false;
         if (gameDir == null) {
             TextView t = text("اختر إصداراً أولاً من الشاشة الرئيسية.", 15, TXT, true);
@@ -288,7 +293,7 @@ public class VersionManagerFragment extends Fragment {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             return;
         }
-        if (index == 0) buildOverview(); else buildBrowse(index - 1);
+        if (index == 0) buildOverview(); else buildInstalled(index - 1);
     }
 
     // ------------------------------------------------------------------ overview
@@ -331,10 +336,8 @@ public class VersionManagerFragment extends Fragment {
         row.addView(openBtn("مجلد المودات", SUBDIR[0]));
         row.addView(openBtn("مجلد الريسورس", SUBDIR[1]));
         row.addView(openBtn("مجلد العوالم", SUBDIR[2]));
-        android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(ctx);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.addView(row);
-        quick.addView(hs);
+        quick.addView(row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         col.addView(quick);
 
         LinearLayout tip = card();
@@ -348,8 +351,11 @@ public class VersionManagerFragment extends Fragment {
     private TextView openBtn(String label, final String sub) {
         TextView b = button(label, false);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                0, dp(42), 1f);
         lp.setMarginEnd(dp(8));
+        b.setPadding(dp(4), 0, dp(4), 0);
+        b.setMaxLines(1);
+        b.setTextSize(12);
         b.setLayoutParams(lp);
         b.setOnClickListener(v -> {
             File d = sub == null ? gameDir : new File(gameDir, sub);
@@ -366,71 +372,29 @@ public class VersionManagerFragment extends Fragment {
     // ------------------------------------------------------------------ browse tabs
 
     private void buildBrowse(final int kind) {
-        LinearLayout col = new LinearLayout(ctx);
-        col.setOrientation(LinearLayout.VERTICAL);
+        content.removeAllViews();
+        refreshInstalled = null;
+        LinearLayout page = new LinearLayout(ctx);
+        page.setOrientation(LinearLayout.HORIZONTAL);
 
-        // title + installed
-        LinearLayout top = new LinearLayout(ctx);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text(KIND_TITLE[kind] + " - " + instanceName, 16, TXT, true);
-        top.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView installed = button("المثبّتة", false);
-        installed.setOnClickListener(v -> showInstalled(kind));
-        top.addView(installed);
-        col.addView(top);
-
-        // search row
-        LinearLayout sr = new LinearLayout(ctx);
-        sr.setOrientation(LinearLayout.HORIZONTAL);
-        sr.setGravity(Gravity.CENTER_VERTICAL);
-        sr.setPadding(0, dp(8), 0, dp(4));
-        searchBox = new EditText(ctx);
-        searchBox.setHint("ابحث عن " + KIND_TITLE[kind]);
-        searchBox.setHintTextColor(SUB);
-        searchBox.setTextColor(TXT);
-        searchBox.setTextSize(14);
-        searchBox.setSingleLine(true);
+        // filter column
+        LinearLayout side = new LinearLayout(ctx);
+        side.setOrientation(LinearLayout.VERTICAL);
+        TextView back = button("المثبّتة", false);
+        back.setOnClickListener(v -> { loading = false; buildInstalled(kind); });
+        addSide(side, back);
+        searchBox = field("اسم البحث", "");
         searchBox.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-        searchBox.setPadding(dp(14), dp(8), dp(14), dp(8));
-        searchBox.setBackground(shape(0x33FFFFFF, 20, 0x44FFFFFF));
-        sr.addView(searchBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         searchBox.setOnEditorActionListener((v, actionId, ev) -> {
             if (actionId == EditorInfo.IME_ACTION_SEARCH) { doSearch(kind, false); return true; }
             return false;
         });
+        addSide(side, searchBox);
+        versionBox = field("إصدار اللعبة", prefs.getString(key("ver"), ""));
+        addSide(side, versionBox);
         TextView go = button("بحث", true);
         go.setOnClickListener(v -> doSearch(kind, false));
-        LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        glp.setMarginStart(dp(8));
-        sr.addView(go, glp);
-        TextView imp = button("استيراد", false);
-        imp.setOnClickListener(v -> importLauncher.launch(new String[]{"*/*"}));
-        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ilp.setMarginStart(dp(8));
-        sr.addView(imp, ilp);
-        col.addView(sr);
-
-        // filters row
-        LinearLayout fr = new LinearLayout(ctx);
-        fr.setOrientation(LinearLayout.HORIZONTAL);
-        fr.setGravity(Gravity.CENTER_VERTICAL);
-        fr.setPadding(0, 0, 0, dp(4));
-        fr.addView(text("الإصدار:", 12, SUB, false));
-        versionBox = new EditText(ctx);
-        versionBox.setTextColor(TXT);
-        versionBox.setTextSize(13);
-        versionBox.setSingleLine(true);
-        versionBox.setHint("1.21.11");
-        versionBox.setHintTextColor(SUB);
-        versionBox.setText(prefs.getString(key("ver"), ""));
-        versionBox.setPadding(dp(12), dp(5), dp(12), dp(5));
-        versionBox.setBackground(shape(0x33FFFFFF, 14, 0x44FFFFFF));
-        LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(dp(110), ViewGroup.LayoutParams.WRAP_CONTENT);
-        vlp.setMarginStart(dp(6));
-        fr.addView(versionBox, vlp);
+        addSide(side, go);
         if (kind == KIND_MODS) {
             loaderIdx = Math.max(0, Arrays.asList(LOADERS).indexOf(prefs.getString(key("loader"), "fabric")));
             loaderBtn = button(LOADER_NAMES[loaderIdx] + " ▾", false);
@@ -444,14 +408,11 @@ public class VersionManagerFragment extends Fragment {
                 });
                 pm.show();
             });
-            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            llp.setMarginStart(dp(8));
-            fr.addView(loaderBtn, llp);
+            addSide(side, loaderBtn);
         }
         if (kind != KIND_WORLDS) {
             useCf = prefs.getBoolean("use_cf", false);
-            final TextView src = button((useCf ? "CurseForge" : "Modrinth") + " ▾", true);
+            final TextView src = button((useCf ? "CurseForge" : "Modrinth") + " ▾", false);
             src.setOnClickListener(v -> {
                 if (loading) return;
                 useCf = !useCf;
@@ -460,30 +421,31 @@ public class VersionManagerFragment extends Fragment {
                 listBox.removeAllViews();
                 doSearch(kind, false);
             });
-            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            slp.setMarginStart(dp(8));
-            fr.addView(src, slp);
+            addSide(side, src);
         }
-        TextView key = button("مفتاح CF", false);
-        key.setOnClickListener(v -> askCfKey(null));
-        LinearLayout.LayoutParams klp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        klp.setMarginStart(dp(8));
-        fr.addView(key, klp);
-        col.addView(fr);
+        TextView keyBtn = button("مفتاح CF", false);
+        keyBtn.setOnClickListener(v -> askCfKey(null));
+        addSide(side, keyBtn);
+        ScrollView sideScroll = new ScrollView(ctx);
+        sideScroll.addView(side);
+        page.addView(sideScroll, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.3f));
 
+        // results column
+        LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(text("تنزيل - " + KIND_TITLE[kind], 15, TXT, true));
         statusView = text("", 12, SUB, false);
         col.addView(statusView);
-
         ScrollView sv = new ScrollView(ctx);
         listBox = new LinearLayout(ctx);
         listBox.setOrientation(LinearLayout.VERTICAL);
         sv.addView(listBox);
-        col.addView(sv, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        col.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 0.7f);
+        clp.setMarginStart(dp(8));
+        page.addView(col, clp);
 
-        content.addView(col, new FrameLayout.LayoutParams(
+        content.addView(page, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         setStatus(kind == KIND_WORLDS
@@ -512,11 +474,13 @@ public class VersionManagerFragment extends Fragment {
         }
         final int off = append ? offset : 0;
         loading = true;
+        final LinearLayout target = listBox;
         setStatus("جاري البحث...");
         io.execute(() -> {
             try {
                 final List<Item> items = cf ? cfSearch(kind, q, ver, loader, off) : mrSearch(kind, q, ver, loader, off);
                 runUi(() -> {
+                    if (target != listBox) return;
                     loading = false;
                     if (!append) listBox.removeAllViews();
                     offset = off + items.size();
@@ -534,6 +498,7 @@ public class VersionManagerFragment extends Fragment {
                 });
             } catch (final Exception e) {
                 runUi(() -> {
+                    if (target != listBox) return;
                     loading = false;
                     setStatus("فشل البحث: " + msg(e));
                 });
@@ -548,11 +513,17 @@ public class VersionManagerFragment extends Fragment {
         LinearLayout info = new LinearLayout(ctx);
         info.setOrientation(LinearLayout.VERTICAL);
         info.addView(text(item.title, 14.5f, TXT, true));
-        String meta = (item.author.isEmpty() ? "" : item.author + "  •  ") + formatCount(item.downloads) + " تنزيل";
+        String meta = (item.cf ? "CurseForge  •  " : "Modrinth  •  ") + (item.author.isEmpty() ? "" : item.author + "  •  ") + formatCount(item.downloads) + " تنزيل";
         info.addView(text(meta, 11, RED, false));
         TextView d = text(item.desc, 11.5f, SUB, false);
         d.setMaxLines(2);
         info.addView(d);
+        ImageView pic = new ImageView(ctx);
+        pic.setImageResource(R.drawable.skayber_ic_box);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(dp(44), dp(44));
+        plp.setMarginEnd(dp(10));
+        row.addView(pic, plp);
+        loadIcon(pic, item.icon);
         row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         final TextView btn = button("تنزيل", true);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
@@ -614,7 +585,7 @@ public class VersionManagerFragment extends Fragment {
 
     private List<Item> mrSearch(int kind, String q, String ver, String loader, int off) throws Exception {
         StringBuilder facets = new StringBuilder("[[\"project_type:")
-                .append(kind == KIND_MODS ? "mod" : "resourcepack").append("\"]");
+                .append(kind == KIND_MODS ? "mod" : kind == KIND_SHADERS ? "shader" : "resourcepack").append("\"]");
         if (!ver.isEmpty()) facets.append(",[\"versions:").append(ver).append("\"]");
         if (kind == KIND_MODS && !loader.isEmpty()) facets.append(",[\"categories:").append(loader).append("\"]");
         facets.append("]");
@@ -627,6 +598,7 @@ public class VersionManagerFragment extends Fragment {
             Item it = new Item();
             it.id = h.getString("project_id");
             it.title = h.optString("title");
+            it.icon = h.optString("icon_url");
             it.author = h.optString("author");
             it.desc = h.optString("description");
             it.downloads = h.optLong("downloads");
@@ -716,6 +688,8 @@ public class VersionManagerFragment extends Fragment {
             it.cf = true;
             it.id = String.valueOf(m.optLong("id"));
             it.title = m.optString("name");
+            JSONObject logo = m.optJSONObject("logo");
+            if (logo != null) it.icon = logo.optString("thumbnailUrl");
             it.desc = m.optString("summary");
             it.downloads = m.optLong("downloadCount");
             JSONArray au = m.optJSONArray("authors");
@@ -855,7 +829,7 @@ public class VersionManagerFragment extends Fragment {
     }
 
     private void importUris(final List<Uri> uris) {
-        if (tab < 1 || gameDir == null) return;
+        if (tab < 1 || tab > 4 || gameDir == null) return;
         final int kind = tab - 1;
         setStatus("جاري الاستيراد...");
         io.execute(() -> {
@@ -895,6 +869,7 @@ public class VersionManagerFragment extends Fragment {
                     + (skipped > 0 ? " (تجاهلت " + skipped + " بصيغة غير مناسبة)" : "")
                     + (err != null ? " - خطأ: " + err : "");
             runUi(() -> {
+                if (refreshInstalled != null) refreshInstalled.run();
                 setStatus(res);
                 toast(res);
             });
@@ -903,34 +878,137 @@ public class VersionManagerFragment extends Fragment {
 
     // ------------------------------------------------------------------ installed list
 
-    private void showInstalled(final int kind) {
-        final File dir = new File(gameDir, SUBDIR[kind]);
-        File[] files = dir.listFiles();
-        final List<File> list = new ArrayList<>();
-        if (files != null) {
-            for (File f : files) {
-                if (kind == KIND_MODS && !f.getName().toLowerCase(Locale.ROOT).endsWith(".jar")) continue;
-                list.add(f);
+    private EditText field(String hint, String value) {
+        EditText e = new EditText(ctx);
+        e.setHint(hint);
+        e.setText(value);
+        e.setHintTextColor(SUB);
+        e.setTextColor(TXT);
+        e.setTextSize(13);
+        e.setSingleLine(true);
+        e.setPadding(dp(14), dp(8), dp(14), dp(8));
+        e.setBackground(shape(CARD, 14, 0x66E53935));
+        return e;
+    }
+
+    private void addSide(LinearLayout side, View v) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = dp(6);
+        side.addView(v, lp);
+    }
+
+    private void addTool(LinearLayout bar, String label, View.OnClickListener l) {
+        TextView b = button(label, false);
+        b.setPadding(dp(10), dp(7), dp(10), dp(7));
+        b.setOnClickListener(l);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMarginEnd(dp(6));
+        bar.addView(b, lp);
+    }
+
+    private void buildInstalled(final int kind) {
+        content.removeAllViews();
+        searchBox = null; versionBox = null; loaderBtn = null;
+        LinearLayout col = new LinearLayout(ctx);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.addView(text(KIND_TITLE[kind] + " - " + instanceName, 15, TXT, true));
+
+        LinearLayout bar = new LinearLayout(ctx);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(8), dp(6), dp(8), dp(6));
+        bar.setBackground(shape(CARD, 18, 0x66E53935));
+        addTool(bar, "↻", v -> { if (refreshInstalled != null) refreshInstalled.run(); });
+        addTool(bar, "⬇ تنزيل", v -> buildBrowse(kind));
+        addTool(bar, "+ استيراد", v -> importLauncher.launch(new String[]{"*/*"}));
+        final EditText filter = field("بحث", "");
+        bar.addView(filter, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        col.addView(bar);
+
+        statusView = text("", 12, SUB, false);
+        col.addView(statusView);
+        ScrollView sv = new ScrollView(ctx);
+        final LinearLayout list = new LinearLayout(ctx);
+        list.setOrientation(LinearLayout.VERTICAL);
+        sv.addView(list);
+        col.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        listBox = list;
+
+        refreshInstalled = () -> {
+            list.removeAllViews();
+            String q = filter.getText().toString().trim().toLowerCase(Locale.ROOT);
+            File[] files = new File(gameDir, SUBDIR[kind]).listFiles();
+            if (files != null) {
+                Arrays.sort(files);
+                for (File f : files) {
+                    String n = f.getName().toLowerCase(Locale.ROOT);
+                    if (kind == KIND_MODS && !n.endsWith(".jar") && !n.endsWith(".jar.disabled")) continue;
+                    if ((kind == KIND_PACKS || kind == KIND_SHADERS) && !f.isDirectory() && !n.endsWith(".zip")) continue;
+                    if (n.contains(q)) list.addView(fileRow(kind, f));
+                }
             }
+            setStatus(list.getChildCount() == 0 ? "ما في شي هنا. اضغط تنزيل أو استيراد." : "");
+        };
+        filter.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void onTextChanged(CharSequence c, int a, int b, int d) { }
+            @Override public void afterTextChanged(android.text.Editable e) {
+                if (refreshInstalled != null) refreshInstalled.run();
+            }
+        });
+        content.addView(col, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        refreshInstalled.run();
+    }
+
+    private View fileRow(final int kind, final File f) {
+        LinearLayout row = card();
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        final boolean off = f.getName().endsWith(".disabled");
+        LinearLayout info = new LinearLayout(ctx);
+        info.setOrientation(LinearLayout.VERTICAL);
+        info.addView(text(f.getName().replace(".disabled", ""), 13.5f, off ? SUB : TXT, true));
+        if (f.isFile()) info.addView(text(formatCount(f.length()) + "B", 11, RED, false));
+        row.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (kind == KIND_MODS) {
+            android.widget.CheckBox box = new android.widget.CheckBox(ctx);
+            box.setButtonTintList(ColorStateList.valueOf(RED));
+            box.setChecked(!off);
+            box.setOnClickListener(v -> {
+                String path = f.getPath();
+                File to = new File(off ? path.substring(0, path.length() - ".disabled".length()) : path + ".disabled");
+                if (to.exists() || !f.renameTo(to)) toast("تعذر تغيير حالة المود");
+                if (refreshInstalled != null) refreshInstalled.run();
+            });
+            row.addView(box);
         }
-        if (list.isEmpty()) { toast("ما في شي مثبّت"); return; }
-        List<String> names = new ArrayList<>();
-        for (File f : list) names.add(f.getName());
-        new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle(KIND_TITLE[kind] + " المثبّتة - اضغط للحذف")
-                .setAdapter(new ArrayAdapter<>(ctx, android.R.layout.simple_list_item_1, names), (d, which) -> {
-                    final File f = list.get(which);
-                    new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                            .setMessage("حذف " + f.getName() + " ؟")
-                            .setPositiveButton("حذف", (d2, w2) -> {
-                                deleteTree(f);
-                                toast("انحذف");
-                            })
-                            .setNegativeButton("إلغاء", null)
-                            .show();
+        TextView del = button("حذف", false);
+        del.setOnClickListener(v -> new AlertDialog.Builder(ctx, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                .setMessage("حذف " + f.getName() + " ؟")
+                .setPositiveButton("حذف", (d, w) -> {
+                    deleteTree(f);
+                    if (refreshInstalled != null) refreshInstalled.run();
                 })
-                .setNegativeButton("إغلاق", null)
-                .show();
+                .setNegativeButton("إلغاء", null)
+                .show());
+        row.addView(del);
+        return row;
+    }
+
+    private void loadIcon(final ImageView target, final String url) {
+        if (url.isEmpty() || url.equals("null")) return;
+        imgIo.execute(() -> {
+            try (InputStream in = open(url, null).getInputStream()) {
+                final android.graphics.Bitmap bm = android.graphics.BitmapFactory.decodeStream(in);
+                if (bm == null) return;
+                final android.graphics.Bitmap small = android.graphics.Bitmap.createScaledBitmap(bm, 128, 128, true);
+                ui.post(() -> target.setImageBitmap(small));
+            } catch (Throwable ignored) {
+                // the placeholder stays
+            }
+        });
     }
 
     // ------------------------------------------------------------------ network
@@ -995,11 +1073,15 @@ public class VersionManagerFragment extends Fragment {
     // ------------------------------------------------------------------ auto-detect version / loader
 
     private void detectFromInstance(Object inst) {
-        if (prefs.contains(key("ver"))) return; // the user already chose
+        if (!prefs.getString(key("ver"), "").isEmpty()) return; // the user already chose
         try {
             StringBuilder all = new StringBuilder();
-            for (Field f : inst.getClass().getDeclaredFields()) {
-                if (f.getType() != String.class) continue;
+            List<Field> fields = new ArrayList<>();
+            for (Class<?> c = inst.getClass(); c != null && c != Object.class; c = c.getSuperclass()) {
+                fields.addAll(Arrays.asList(c.getDeclaredFields()));
+            }
+            for (Field f : fields) {
+                if (f.getType() != String.class || java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
                 if (f.getName().toLowerCase(Locale.ROOT).contains("icon")) continue;
                 f.setAccessible(true);
                 Object v = f.get(inst);
@@ -1014,7 +1096,7 @@ public class VersionManagerFragment extends Fragment {
             while (m.find()) ver = m.group(1);
             SharedPreferences.Editor ed = prefs.edit();
             if (ver != null) ed.putString(key("ver"), ver);
-            if (loader != null) ed.putString(key("loader"), loader);
+            if (loader != null && !prefs.contains(key("loader"))) ed.putString(key("loader"), loader);
             ed.apply();
         } catch (Throwable ignored) {
             // detection is best-effort only

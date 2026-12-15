@@ -5,3 +5,4 @@ rm -f app_mojo/src/main/res/raw/skayber_intro.wav app_mojo/src/main/res/drawable
 perl scripts/apply_skayber_icons.pl
 perl scripts/apply_skayber_font.pl
 perl scripts/apply_skayber_name.pl
+perl scripts/apply_skayber_version_icon.pl

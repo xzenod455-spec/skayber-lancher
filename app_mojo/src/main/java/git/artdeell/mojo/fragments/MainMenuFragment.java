@@ -24,6 +24,15 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.Toast;
+import android.widget.LinearLayout;
+import java.util.ArrayList;
+import java.util.List;
+import android.widget.TextView;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.RippleDrawable;
+import androidx.core.content.res.ResourcesCompat;
+import com.kdt.mcgui.MineButton;
+import java.util.Locale;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.annotation.NonNull;
@@ -58,6 +67,7 @@ public class MainMenuFragment extends Fragment {
     private static FragmentManager.FragmentLifecycleCallbacks sToolsCallbacks;
     private mcVersionSpinner mVersionSpinner;
     private Dialog mIntroDialog;
+    private Dialog mAccountChooser;
     private final Handler mIntroHandler = new Handler(Looper.getMainLooper());
 
     private final ActivityResultLauncher<Object> mModInstallerLauncher =
@@ -111,6 +121,7 @@ public class MainMenuFragment extends Fragment {
             old.setVisibility(View.GONE);
         }
         addToolsToSettings();
+        SkayberControlsStyle.install(requireActivity().getApplication());
 
         playIntroOnce();
     }
@@ -123,6 +134,10 @@ public class MainMenuFragment extends Fragment {
             @Override
             public void onFragmentViewCreated(@NonNull FragmentManager manager, @NonNull Fragment f,
                                               @NonNull View v, @Nullable Bundle state) {
+                // other screens (account sign-in and so on) get Skayber buttons
+                if(!(f instanceof MainMenuFragment)) v.post(() -> {
+                    if(f.getView() == v && !showAccountChooser(f, v)) styleButtons(v);
+                });
                 if(f instanceof PreferenceFragmentCompat) {
                     // posted: the settings screen may still be filling itself in
                     v.post(() -> {
@@ -130,8 +145,156 @@ public class MainMenuFragment extends Fragment {
                     });
                 }
             }
+
+            @Override
+            public void onFragmentViewDestroyed(@NonNull FragmentManager manager, @NonNull Fragment f) {
+                dismissAccountChooser();
+            }
         };
         fm.registerFragmentLifecycleCallbacks(sToolsCallbacks, true);
+    }
+
+    private static void findButtons(View view, List<TextView> out) {
+        if(view instanceof MineButton) out.add((TextView) view);
+        else if(view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for(int i = 0; i < group.getChildCount(); i++) findButtons(group.getChildAt(i), out);
+        }
+    }
+
+    /** Shows the account type screen as a card with tiles. Returns false on any other screen. */
+    private boolean showAccountChooser(Fragment screen, View root) {
+        List<TextView> buttons = new ArrayList<>();
+        findButtons(root, buttons);
+        TextView microsoft = null, ely = null, local = null;
+        for(TextView b : buttons) {
+            String label = b.getText().toString().toLowerCase(Locale.ROOT);
+            if(label.contains("microsoft") || label.contains("مايكروسوفت")) microsoft = b;
+            else if(label.contains("ely.by")) ely = b;
+            else if(label.contains("local") || label.contains("محلي")) local = b;
+        }
+        if(microsoft == null || local == null) return false;
+        try {
+            Context ctx = screen.requireContext();
+            float d = ctx.getResources().getDisplayMetrics().density;
+            dismissAccountChooser();
+            Dialog dialog = new Dialog(ctx);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+            LinearLayout card = new LinearLayout(ctx);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            int pad = Math.round(10 * d);
+            card.setPadding(pad, pad, pad, pad);
+            card.setBackground(rounded(0xFF120D0D, 22 * d, 0xFF5A1414, d));
+
+            LinearLayout first = new LinearLayout(ctx);
+            first.addView(tile(ctx, "مايكروسوفت  ⇥", microsoft, root), cell(d));
+            if(ely != null) first.addView(tile(ctx, "Ely.by  ⇥", ely, root), cell(d));
+            else first.addView(new View(ctx), cell(d));
+            card.addView(first);
+
+            LinearLayout second = new LinearLayout(ctx);
+            second.addView(tile(ctx, "غير متصل  ⇥", local, root), cell(d));
+            second.addView(new View(ctx), cell(d));
+            card.addView(second);
+
+            TextView close = label(ctx, "إغلاق");
+            close.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66FFFFFF),
+                    rounded(0xFFE53935, 24 * d, 0, d), null));
+            close.setOnClickListener(x -> dialog.cancel());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.round(44 * d));
+            lp.setMargins(pad / 2, pad / 2, pad / 2, pad / 2);
+            card.addView(close, lp);
+
+            dialog.setContentView(card);
+            dialog.setOnCancelListener(x -> {
+                root.setVisibility(View.VISIBLE);
+                if(screen.getActivity() != null) screen.getActivity().onBackPressed();
+            });
+            dialog.show();
+            Window w = dialog.getWindow();
+            if(w != null) {
+                w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                int width = Math.min(Math.round(460 * d), ctx.getResources().getDisplayMetrics().widthPixels);
+                w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            root.setVisibility(View.INVISIBLE);
+            mAccountChooser = dialog;
+            return true;
+        } catch (Exception e) {
+            root.setVisibility(View.VISIBLE);
+            return false;
+        }
+    }
+
+    private TextView tile(Context ctx, String title, TextView original, View root) {
+        float d = ctx.getResources().getDisplayMetrics().density;
+        TextView tile = label(ctx, title);
+        tile.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66E53935),
+                rounded(0xFF2A1212, 16 * d, 0xFF7A1C1C, d), null));
+        tile.setOnClickListener(x -> {
+            dismissAccountChooser();
+            root.setVisibility(View.VISIBLE);
+            original.performClick();
+        });
+        return tile;
+    }
+
+    private static TextView label(Context ctx, String text) {
+        TextView t = new TextView(ctx);
+        t.setText(text);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(15);
+        t.setGravity(Gravity.CENTER);
+        return t;
+    }
+
+    private static LinearLayout.LayoutParams cell(float d) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Math.round(62 * d), 1f);
+        int m = Math.round(5 * d);
+        lp.setMargins(m, m, m, m);
+        return lp;
+    }
+
+    private static GradientDrawable rounded(int color, float radius, int stroke, float density) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(radius);
+        if(stroke != 0) g.setStroke(Math.round(density), stroke);
+        return g;
+    }
+
+    private void dismissAccountChooser() {
+        try { if(mAccountChooser != null) mAccountChooser.dismiss(); } catch (Exception ignored) {}
+        mAccountChooser = null;
+    }
+
+    /** Replaces the old blue block buttons with rounded black-and-red ones. */
+    private static void styleButtons(View view) {
+        if(view instanceof MineButton) {
+            TextView button = (TextView) view;
+            float density = view.getResources().getDisplayMetrics().density;
+            GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{0xFF141010, 0xFF3A0B0B});
+            shape.setCornerRadius(18 * density);
+            shape.setStroke(Math.round(1.5f * density), 0xFFE53935);
+            button.setBackgroundTintList(null);
+            button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x66E53935), shape, null));
+            button.setTextColor(Color.WHITE);
+            button.setAllCaps(false);
+            try {
+                button.setTypeface(ResourcesCompat.getFont(view.getContext(), R.font.rubik));
+            } catch (Exception ignored) {}
+            String label = button.getText().toString().toLowerCase(Locale.ROOT);
+            if(label.contains("microsoft")) button.setText("حساب مايكروسوفت");
+            else if(label.contains("ely.by")) button.setText("حساب Ely.by");
+            else if(label.contains("local account")) button.setText("حساب محلي (بدون إنترنت)");
+        } else if(view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for(int i = 0; i < group.getChildCount(); i++) styleButtons(group.getChildAt(i));
+        }
     }
 
     private void addTools(PreferenceFragmentCompat settings) {
