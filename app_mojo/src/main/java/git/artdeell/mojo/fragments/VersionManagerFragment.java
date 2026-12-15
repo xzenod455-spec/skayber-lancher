@@ -1069,7 +1069,7 @@ public class VersionManagerFragment extends Fragment {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(15000);
         c.setReadTimeout(30000);
-        c.setRequestProperty("User-Agent", "SkayberLauncher/1.0 (skayber lancher)");
+        c.setRequestProperty("User-Agent", "SkayberLauncher/1.0 (skayber Launcher)");
         if (apiKey != null) c.setRequestProperty("x-api-key", apiKey);
         return c;
     }

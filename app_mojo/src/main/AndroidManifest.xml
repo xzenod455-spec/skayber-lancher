@@ -33,7 +33,7 @@
         android:hasFragileUserData="true"
         android:icon="@drawable/skayber_logo"
         android:isGame="true"
-        android:label="skayber lancher"
+        android:label="skayber Launcher"
         android:process=":launcher"
         android:resizeableActivity="true"
         android:roundIcon="@drawable/skayber_logo"
@@ -54,7 +54,7 @@
             android:name=".TestStorageActivity"
             android:screenOrientation="sensorLandscape"
             android:exported="true"
-            android:label="skayber lancher"
+            android:label="skayber Launcher"
             android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

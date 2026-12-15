@@ -1,8 +1,8 @@
 #!/usr/bin/env perl
-# Sets the app's visible name (application label and launcher entry) to "skayber lancher".
+# Sets the app's visible name (application label and launcher entry) to "skayber Launcher".
 use strict; use warnings;
 my $f = shift // "app_mojo/src/main/AndroidManifest.xml";
-my $name = "skayber lancher";
+my $name = "skayber Launcher";
 open my $in, '<:encoding(UTF-8)', $f or die "$f: $!";
 my $s = do { local $/; <$in> }; close $in;
 

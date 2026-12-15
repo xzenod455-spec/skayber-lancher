@@ -56,7 +56,7 @@ jobs:
       - name: Upload installable APK
         uses: actions/upload-artifact@v4
         with:
-          name: skayber-lancher-debug-apk
+          name: skayber-launcher-debug-apk
           path: app_mojo/build/outputs/apk/full/debug/*.apk
           if-no-files-found: error
           retention-days: 14
