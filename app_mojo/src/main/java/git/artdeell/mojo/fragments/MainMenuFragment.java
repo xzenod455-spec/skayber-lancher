@@ -135,6 +135,7 @@ public class MainMenuFragment extends Fragment {
             public void onFragmentViewCreated(@NonNull FragmentManager manager, @NonNull Fragment f,
                                               @NonNull View v, @Nullable Bundle state) {
                 // other screens (account sign-in and so on) get Skayber buttons
+                if(!(f instanceof MainMenuFragment) && isAccountScreen(v)) v.setVisibility(View.INVISIBLE);
                 if(!(f instanceof MainMenuFragment)) v.post(() -> {
                     if(f.getView() == v && !showAccountChooser(f, v)) styleButtons(v);
                 });
@@ -160,6 +161,18 @@ public class MainMenuFragment extends Fragment {
             ViewGroup group = (ViewGroup) view;
             for(int i = 0; i < group.getChildCount(); i++) findButtons(group.getChildAt(i), out);
         }
+    }
+
+    private static boolean isAccountScreen(View root) {
+        List<TextView> buttons = new ArrayList<>();
+        findButtons(root, buttons);
+        boolean microsoft = false, local = false;
+        for(TextView b : buttons) {
+            String label = b.getText().toString().toLowerCase(Locale.ROOT);
+            if(label.contains("microsoft") || label.contains("مايكروسوفت")) microsoft = true;
+            else if(label.contains("local") || label.contains("محلي")) local = true;
+        }
+        return microsoft && local;
     }
 
     /** Shows the account type screen as a card with tiles. Returns false on any other screen. */
@@ -210,7 +223,6 @@ public class MainMenuFragment extends Fragment {
 
             dialog.setContentView(card);
             dialog.setOnCancelListener(x -> {
-                root.setVisibility(View.VISIBLE);
                 if(screen.getActivity() != null) screen.getActivity().onBackPressed();
             });
             dialog.show();
@@ -236,8 +248,9 @@ public class MainMenuFragment extends Fragment {
                 rounded(0xFF2A1212, 16 * d, 0xFF7A1C1C, d), null));
         tile.setOnClickListener(x -> {
             dismissAccountChooser();
-            root.setVisibility(View.VISIBLE);
             original.performClick();
+            // if the tap did not leave this screen, never leave it blank
+            root.postDelayed(() -> root.setVisibility(View.VISIBLE), 800);
         });
         return tile;
     }

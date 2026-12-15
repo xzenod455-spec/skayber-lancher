@@ -40,7 +40,10 @@ final class SkayberControlsStyle implements Application.ActivityLifecycleCallbac
         // the button editor panel is created later, so watch for its key lists
         if (!mWatched.containsKey(root)) {
             mWatched.put(root, true);
-            root.getViewTreeObserver().addOnGlobalLayoutListener(() -> SkayberKeyboard.hook(root));
+            root.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+                SkayberKeyboard.hook(root);
+                walk(root);
+            });
         }
     }
 
@@ -48,6 +51,7 @@ final class SkayberControlsStyle implements Application.ActivityLifecycleCallbac
         if (view instanceof ListView) {
             style((ListView) view);
         } else if (view instanceof ViewGroup) {
+            SkayberEditorTabs.attach((ViewGroup) view);
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) walk(group.getChildAt(i));
         }
