@@ -22,7 +22,13 @@
 				android:layout_width="0dp"
 				android:layout_height="0dp"
 				android:orientation="vertical"
-				app:layout_constraintGuide_percent="0.5"/>
+				app:layout_constraintGuide_percent="0.3333"/>
+			<androidx.constraintlayout.widget.Guideline
+				android:id="@+id/center_guideline_2"
+				android:layout_width="0dp"
+				android:layout_height="0dp"
+				android:orientation="vertical"
+				app:layout_constraintGuide_percent="0.6667"/>
 			<com.kdt.mcgui.LauncherMenuButton
 				android:id="@+id/news_button"
 				style="@style/LauncherMenuButton.Universal"
@@ -48,6 +54,23 @@
 				android:drawableStart="@drawable/ic_social_media"
 				app:layout_constraintTop_toTopOf="parent"
 				app:layout_constraintStart_toEndOf="@id/social_divider"
+				app:layout_constraintEnd_toStartOf="@id/creators_divider"/>
+			<View
+				android:id="@+id/creators_divider"
+				style="@style/LauncherFragment_Divider"
+				android:layout_marginVertical="@dimen/padding_large"
+				app:layout_constraintTop_toTopOf="parent"
+				app:layout_constraintStart_toStartOf="@id/center_guideline_2"
+				app:layout_constraintEnd_toEndOf="@id/center_guideline_2"
+				app:layout_constraintBottom_toBottomOf="@id/news_button"/>
+			<com.kdt.mcgui.LauncherMenuButton
+				android:id="@+id/creators_button"
+				style="@style/LauncherMenuButton.Universal"
+				android:layout_width="0dp"
+				android:text="@string/creators_button"
+				android:drawableStart="@drawable/ic_youtube"
+				app:layout_constraintTop_toTopOf="parent"
+				app:layout_constraintStart_toEndOf="@id/creators_divider"
 				app:layout_constraintEnd_toEndOf="parent"/>
 
 
