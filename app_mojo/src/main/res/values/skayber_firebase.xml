@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="firebase_db_url" translatable="false"></string>
+    <string name="firebase_db_url" translatable="false">https://skayber-launcher-default-rtdb.firebaseio.com</string>
     <string name="firebase_api_key" translatable="false"></string>
 </resources>
