@@ -7,20 +7,20 @@
     <PreferenceCategory android:title="@string/preference_category_miscellaneous">
         <SwitchPreferenceCompat
             android:defaultValue="true"
-            android:icon="@drawable/ic_px_hash"
+            android:icon="@drawable/skayber_ic_gear"
             android:key="checkGameFiles"
             android:summary="@string/preference_verify_game_files_description"
             android:title="@string/preference_verify_game_files_title" />
 
         <SwitchPreferenceCompat
             android:defaultValue="true"
-            android:icon="@drawable/ic_px_zap"
+            android:icon="@drawable/skayber_ic_bolt"
             android:key="fastStartupCheck"
             android:summary="@string/preference_go_vroom_description"
             android:title="@string/preference_go_vroom_title" />
         <androidx.preference.ListPreference
             android:defaultValue="default"
-            android:icon="@drawable/ic_px_file_dl"
+            android:icon="@drawable/skayber_ic_download"
             android:key="downloadSource"
             android:entries="@array/download_source_names"
             android:entryValues="@array/download_source_values"
@@ -29,18 +29,18 @@
             app2:useSimpleSummaryProvider="true"/>
         <SwitchPreferenceCompat
             android:defaultValue="true"
-            android:icon="@drawable/ic_px_verify_hash"
+            android:icon="@drawable/skayber_ic_gear"
             android:key="verifyManifest"
             android:title="@string/preference_verify_manifest_title"
             android:summary="@string/preference_verify_manifest_description"/>
         <Preference
             android:key="microphoneAccessRequest"
-            android:icon="@drawable/ic_microphone"
+            android:icon="@drawable/skayber_ic_gear"
             android:title="@string/preference_microphone_access_title"
             android:summary="@string/preference_microphone_access_description" />
         <Preference
             android:key="runDataMigration"
-            android:icon="@drawable/ic_px_data_import"
+            android:icon="@drawable/skayber_ic_gear"
             android:title="@string/preference_data_migration_title"
             android:summary="@string/preference_data_migration_summary" />
         <Preference
@@ -51,7 +51,7 @@
             android:title="@string/pref_clean_partfiles_title"/>
         <SwitchPreferenceCompat
             android:defaultValue="true"
-            android:icon="@drawable/ic_px_memory_warning"
+            android:icon="@drawable/skayber_ic_java"
             android:key="showMemoryWarning"
             android:title="@string/preference_show_memory_warning_title"
             android:summary="@string/preference_show_memory_warning_summary"/>
