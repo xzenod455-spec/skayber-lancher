@@ -78,6 +78,16 @@
             android:scaleType="fitCenter"
             android:src="@drawable/ic_social_media"
             android:contentDescription="@string/mcl_button_social_media" />
+        <ImageButton
+            android:id="@+id/creators_button"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/bg_icon_btn"
+            android:padding="6dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_youtube"
+            android:contentDescription="@string/creators_button" />
     </LinearLayout>
 
     <!-- Right-hand card: account (overlaid by the activity), version, play -->
