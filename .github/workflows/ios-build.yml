@@ -1,0 +1,41 @@
+name: Skayber iOS Build
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-build.yml'
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios/SkayberLauncher
+        run: xcodegen generate
+
+      - name: Build iOS Simulator App
+        working-directory: ios/SkayberLauncher
+        run: |
+          xcodebuild \
+            -project SkayberLauncher.xcodeproj \
+            -scheme SkayberLauncher \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            build
+
+      - name: Upload App
+        uses: actions/upload-artifact@v4
+        with:
+          name: Skayber-iOS-Simulator
+          path: ios/SkayberLauncher/build/Build/Products/Debug-iphonesimulator/SkayberLauncher.app
