@@ -249,7 +249,7 @@ public final class CreatorsUi {
             // ignore the answer if the user already left this tab
             if (!dialog.isShowing() || wait.getParent() != list) return;
             list.removeAllViews();
-            if (videos.isEmpty()) list.addView(text(a, "لا توجد فيديوهات حالياً", 14, GRAY, false));
+            if (videos.isEmpty()) list.addView(text(a, "لا توجد فيديوهات جديدة", 14, GRAY, false));
             for (CreatorsVideos.Video video : videos) {
                 LinearLayout row = new LinearLayout(a);
                 row.setGravity(Gravity.CENTER_VERTICAL);

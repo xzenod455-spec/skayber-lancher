@@ -23,12 +23,16 @@ final class CreatorsVideos {
     }
     interface Callback { void onDone(List<Video> videos); }
 
+    /** Only videos published within this many days are shown. */
+    static final int MAX_AGE_DAYS = 7;
+
     private static final Pattern ID = Pattern.compile("(?:/channel/|channel_id=|\"externalId\":\")(UC[\\w-]{22})");
 
     static void load(JSONArray channels, Callback cb) {
         final Handler main = new Handler(Looper.getMainLooper());
         new Thread(() -> {
             List<Video> all = new ArrayList<>();
+            final long oldest = System.currentTimeMillis() - MAX_AGE_DAYS * 24L * 60 * 60 * 1000;
             for (int i = 0; channels != null && i < channels.length(); i++) {
                 JSONObject ch = channels.optJSONObject(i);
                 if (ch == null) continue;
@@ -47,13 +51,24 @@ final class CreatorsVideos {
                                 .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&");
                         v.date = tag(entries[e], "published");
                         v.author = ch.optString("name");
-                        if (!v.id.isEmpty()) all.add(v);
+                        if (!v.id.isEmpty() && publishedAfter(v.date, oldest)) all.add(v);
                     }
                 } catch (Exception ignored) {} // one bad channel must not hide the others
             }
             Collections.sort(all, (x, y) -> y.date.compareTo(x.date));
             main.post(() -> cb.onDone(all));
         }).start();
+    }
+
+    /** Feed dates look like 2026-12-15T10:00:00+00:00 (always UTC). */
+    private static boolean publishedAfter(String date, long oldest) {
+        try {
+            java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", java.util.Locale.US);
+            f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+            return f.parse(date.substring(0, 19)).getTime() >= oldest;
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static String tag(String xml, String name) {
