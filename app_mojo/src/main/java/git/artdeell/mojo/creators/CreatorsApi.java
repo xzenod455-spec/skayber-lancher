@@ -90,6 +90,65 @@ public final class CreatorsApi {
         }
     }
 
+    private static final java.util.Map<String, String> AVATAR_URLS = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final java.util.regex.Pattern OG_IMAGE =
+            java.util.regex.Pattern.compile("<meta property=\"og:image\" content=\"([^\"]+)\"");
+    private static final java.util.regex.Pattern JSON_AVATAR =
+            java.util.regex.Pattern.compile("\"avatar\":\\{\"thumbnails\":\\[\\{\"url\":\"([^\"]+)\"");
+
+    /** Uses the stored picture if there is one, otherwise finds it from the YouTube channel page. */
+    public static void loadChannelAvatar(ImageView view, String avatar, String channelUrl, float density) {
+        if (avatar != null && avatar.startsWith("https://")) {
+            loadAvatar(view, avatar, density);
+            return;
+        }
+        loadAvatar(view, null, density);
+        if (channelUrl == null || !channelUrl.startsWith("https://www.youtube.com/")) return;
+        String known = AVATAR_URLS.get(channelUrl);
+        if (known != null) {
+            loadAvatar(view, known, density);
+            return;
+        }
+        POOL.execute(() -> {
+            String found = findChannelAvatar(channelUrl);
+            if (found == null) return;
+            AVATAR_URLS.put(channelUrl, found);
+            MAIN.post(() -> loadAvatar(view, found, density));
+        });
+    }
+
+    private static String findChannelAvatar(String channelUrl) {
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(channelUrl).openConnection();
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(12000);
+            c.setRequestProperty("Cookie", "SOCS=CAI");
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36");
+            c.setRequestProperty("Accept-Language", "en");
+            String html;
+            try (InputStream in = c.getInputStream()) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0 && out.size() < 1500000) out.write(buf, 0, n);
+                html = out.toString("UTF-8");
+            }
+            java.util.regex.Matcher m = OG_IMAGE.matcher(html);
+            if (!m.find()) {
+                m = JSON_AVATAR.matcher(html);
+                if (!m.find()) return null;
+            }
+            String img = m.group(1).replace("&amp;", "&").replace("\\u0026", "&");
+            img = img.replaceAll("=s\\d+", "=s176");
+            return img.startsWith("https://") ? img : null;
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
     /** Loads a round channel picture into the view (https only, cached). */
     public static void loadAvatar(ImageView view, String url, float density) {
         GradientDrawable oval = new GradientDrawable();

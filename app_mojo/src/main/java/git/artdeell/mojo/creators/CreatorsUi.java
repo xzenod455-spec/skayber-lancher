@@ -298,7 +298,7 @@ public final class CreatorsUi {
 
         ImageView avatar = new ImageView(a);
         row.addView(avatar, new LinearLayout.LayoutParams(dp(a, 50), dp(a, 50)));
-        CreatorsApi.loadAvatar(avatar, ch.optString("avatar", ""), d);
+        CreatorsApi.loadChannelAvatar(avatar, ch.optString("avatar", ""), ch.optString("url", ""), d);
 
         LinearLayout texts = new LinearLayout(a);
         texts.setOrientation(LinearLayout.VERTICAL);
