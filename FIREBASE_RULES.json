@@ -44,14 +44,41 @@
         ".validate": "newData.hasChildren(['name','provider']) && newData.child('name').isString() && newData.child('name').val().length >= 3 && newData.child('name').val().length <= 20"
       }
     },
-    "chat": {
-      "messages": {
+    "news": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email == 'owner@skayber.app'",
+      "$id": {
+        ".write": "auth != null && (auth.token.email == 'owner@skayber.app' || auth.token.email == 'admin@skayber.app')",
+        ".validate": "newData.hasChildren(['name','text','ts']) && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 20000 && newData.child('name').isString() && newData.child('name').val().length <= 40"
+      }
+    },
+    "badgeChoice": {
+      ".read": true,
+      "$pid": {
+        ".write": "auth != null",
+        ".validate": "newData.val() == 'creator' || newData.val() == 'purple' || newData.val() == 'white'"
+      }
+    },
+    "devices": {
+      ".read": "auth != null && auth.token.email == 'owner@skayber.app'",
+      "$id": {
+        ".write": "(auth != null && (auth.token.email == 'owner@skayber.app' || auth.token.email == 'admin@skayber.app')) || (auth != null && (!data.exists() || data.child('uid').val() == auth.uid) && newData.child('uid').val() == auth.uid)",
+        ".validate": "newData.hasChildren(['uid','model','ts']) && newData.child('model').isString() && newData.child('model').val().length <= 80"
+      }
+    },
+    "bannedDevices": {
+      ".read": "auth != null && auth.token.email == 'owner@skayber.app'",
+      "$id": {
         ".read": true,
         ".write": "auth != null && auth.token.email == 'owner@skayber.app'",
-        "$id": {
-          ".write": "(auth != null && !data.exists() && newData.exists() && newData.child('uid').val() == auth.uid && !(root.child('banned').child(newData.child('pid').val()).exists() && (root.child('banned').child(newData.child('pid').val()).val() == true || root.child('banned').child(newData.child('pid').val()).val() > now)) && root.child('settings').child('chatLocked').val() != true && root.child('profiles').child(newData.child('pid').val()).child('name').val() == newData.child('name').val()) || (auth != null && auth.token.email == 'owner@skayber.app')",
-          ".validate": "newData.hasChildren(['uid','pid','name','text','ts']) && newData.child('text').isString() && newData.child('text').val().length > 0 && newData.child('text').val().length <= 300 && newData.child('ts').val() == now"
-        }
+        ".validate": "newData.val() == true || newData.isNumber()"
+      }
+    },
+    "staffProfiles": {
+      ".read": true,
+      "$id": {
+        ".write": "auth != null && auth.token.email == 'owner@skayber.app'",
+        ".validate": "newData.hasChildren(['name','avatar']) && newData.child('name').isString() && newData.child('name').val().length <= 40 && newData.child('avatar').isString() && newData.child('avatar').val().length <= 30000"
       }
     }
   }

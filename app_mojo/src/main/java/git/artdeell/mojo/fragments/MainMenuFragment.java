@@ -98,6 +98,7 @@ public class MainMenuFragment extends Fragment {
         View chatButton = view.findViewById(R.id.chat_button);
         if (chatButton != null) chatButton.setOnClickListener(v ->
                 git.artdeell.mojo.creators.ChatUi.show(requireActivity()));
+        git.artdeell.mojo.creators.DeviceGuard.check(requireActivity());
         mCustomControlButton.setOnClickListener(v -> startActivity(new Intent(requireContext(), CustomControlsActivity.class)));
         mInstallJarButton.setOnClickListener(v -> runInstallerWithConfirmation());
         // Tap: Skayber version manager (mods / resource packs / worlds). Long-press: the classic profile editor.

@@ -11,6 +11,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -38,7 +39,7 @@ final class OwnerPanel {
             Toast.makeText(a, "غير مفعّل بعد", Toast.LENGTH_LONG).show();
             return;
         }
-        new Panel(a, db, token).open();
+        OwnerProfile.ensure(a, token, () -> new Panel(a, db, token).open());
     }
 
 
@@ -91,6 +92,11 @@ final class OwnerPanel {
 
     /** Pick how long to ban: an hour up to forever. done may be null. */
     static void showBanDialog(final Activity a, final String token, final String pid, String name, final Runnable done) {
+        showBanDialog(a, token, "banned", pid, name, done);
+    }
+
+    /** node: "banned" for accounts, "bannedDevices" for devices. */
+    static void showBanDialog(final Activity a, final String token, final String node, final String pid, String name, final Runnable done) {
         final String db = CreatorsFirebase.db(a);
         LinearLayout body = new LinearLayout(a);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -102,7 +108,7 @@ final class OwnerPanel {
             pill.setOnClickListener(v -> {
                 holder[0].dismiss();
                 long until = ms == Long.MAX_VALUE ? Long.MAX_VALUE : System.currentTimeMillis() + ms;
-                CreatorsFirebase.async("PUT", db + "/banned/" + Uri.encode(pid) + ".json?auth=" + token,
+                CreatorsFirebase.async("PUT", db + "/" + node + "/" + Uri.encode(pid) + ".json?auth=" + token,
                         until == Long.MAX_VALUE ? "true" : Long.toString(until), res -> {
                             Toast.makeText(a, res != null ? "تم الحظر" : "فشلت العملية", Toast.LENGTH_SHORT).show();
                             if (res != null && done != null) done.run();
@@ -170,12 +176,14 @@ final class OwnerPanel {
         final float d;
         Dialog dialog;
         LinearLayout content;
-        TextView tabChat, tabUsers, tabChannels;
+        TextView tabNews, tabUsers, tabChannels, tabDevices, tabSettings;
+        final String token;
 
         Panel(Activity a, String db, String token) {
             this.a = a;
             this.db = db;
             this.auth = ".json?auth=" + token;
+            this.token = token;
             this.d = CreatorsUi.density(a);
         }
 
@@ -201,16 +209,23 @@ final class OwnerPanel {
             header.addView(close);
             card.addView(header);
 
+            HorizontalScrollView tabScroll = new HorizontalScrollView(a);
+            tabScroll.setHorizontalScrollBarEnabled(false);
             LinearLayout tabs = new LinearLayout(a);
-            tabChat = CreatorsUi.pill(a, "الدردشة", CreatorsUi.RED);
+            tabNews = CreatorsUi.pill(a, "الأخبار", CreatorsUi.RED);
             tabUsers = CreatorsUi.pill(a, "المستخدمون", CreatorsUi.TILE);
             tabChannels = CreatorsUi.pill(a, "القنوات", CreatorsUi.TILE);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(3), dp(8), dp(3), 0);
-            tabs.addView(tabChat, lp);
-            tabs.addView(tabUsers, new LinearLayout.LayoutParams(lp));
-            tabs.addView(tabChannels, new LinearLayout.LayoutParams(lp));
-            card.addView(tabs);
+            tabDevices = CreatorsUi.pill(a, "الأجهزة", CreatorsUi.TILE);
+            tabSettings = CreatorsUi.pill(a, "الإعدادات", CreatorsUi.TILE);
+            TextView[] tabViews = {tabNews, tabUsers, tabChannels, tabDevices, tabSettings};
+            for (TextView t : tabViews) {
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                tlp.setMargins(dp(3), dp(8), dp(3), 0);
+                tabs.addView(t, tlp);
+            }
+            tabScroll.addView(tabs);
+            card.addView(tabScroll);
 
             ScrollView scroll = new ScrollView(a);
             content = new LinearLayout(a);
@@ -219,16 +234,18 @@ final class OwnerPanel {
             scroll.addView(content);
             card.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-            tabChat.setOnClickListener(v -> { select(tabChat); chatTab(); });
+            tabNews.setOnClickListener(v -> { select(tabNews); newsTab(); });
             tabUsers.setOnClickListener(v -> { select(tabUsers); usersTab(); });
             tabChannels.setOnClickListener(v -> { select(tabChannels); channelsTab(); });
+            tabDevices.setOnClickListener(v -> { select(tabDevices); devicesTab(); });
+            tabSettings.setOnClickListener(v -> { select(tabSettings); settingsTab(); });
 
             CreatorsUi.showCard(a, dialog, card, 520, Math.round(a.getResources().getDisplayMetrics().heightPixels * 0.92f));
-            chatTab();
+            newsTab();
         }
 
         void select(TextView tab) {
-            TextView[] all = {tabChat, tabUsers, tabChannels};
+            TextView[] all = {tabNews, tabUsers, tabChannels, tabDevices, tabSettings};
             for (TextView t : all) t.setBackground(CreatorsUi.rounded(t == tab ? CreatorsUi.RED : CreatorsUi.TILE, 20 * d, 0, d));
         }
 
@@ -266,31 +283,245 @@ final class OwnerPanel {
             CreatorsUi.showCard(a, cd, card, 320, 0);
         }
 
-        // ------------------------------------------------------------ chat settings
+        // ------------------------------------------------------------ news
 
-        void chatTab() {
+        String postBadge = Badges.PURPLE;
+
+        String badgeText() {
+            return "الشارة: " + (postBadge == null ? "بدون" : Badges.label(postBadge));
+        }
+
+        void newsTab() {
+            content.removeAllViews();
+            content.addView(CreatorsUi.text(a, "نشر خبر جديد (بدون حد للطول، والروابط تعمل)", 13, Color.WHITE, true));
+            final EditText nameIn = CreatorsUi.input(a, "الاسم الظاهر", InputType.TYPE_CLASS_TEXT);
+            nameIn.setText(!OwnerProfile.name(a).isEmpty() ? OwnerProfile.name(a) : "إدارة skayber");
+            content.addView(nameIn, CreatorsUi.matchWrap(a, 6));
+            final EditText in = CreatorsUi.input(a, "اكتب الخبر...", InputType.TYPE_CLASS_TEXT
+                    | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            in.setSingleLine(false);
+            in.setMinLines(4);
+            in.setGravity(Gravity.TOP | Gravity.START);
+            content.addView(in, CreatorsUi.matchWrap(a, 6));
+            final TextView badgePill = CreatorsUi.pill(a, badgeText(), CreatorsUi.TILE);
+            content.addView(badgePill, CreatorsUi.matchWrap(a, 6));
+            badgePill.setOnClickListener(v -> {
+                if (postBadge == null) postBadge = Badges.CREATOR;
+                else if (Badges.CREATOR.equals(postBadge)) postBadge = Badges.PURPLE;
+                else if (Badges.PURPLE.equals(postBadge)) postBadge = Badges.WHITE;
+                else postBadge = null;
+                badgePill.setText(badgeText());
+            });
+            TextView post = CreatorsUi.pill(a, "نشر الخبر", CreatorsUi.RED);
+            content.addView(post, CreatorsUi.matchWrap(a, 8));
+            final LinearLayout list = new LinearLayout(a);
+            list.setOrientation(LinearLayout.VERTICAL);
+            post.setOnClickListener(v -> {
+                String t = in.getText().toString().trim();
+                String n = nameIn.getText().toString().trim();
+                if (t.isEmpty()) { toast("اكتب الخبر أولا"); return; }
+                if (n.isEmpty()) n = "إدارة skayber";
+                if (n.length() > 40) n = n.substring(0, 40);
+                String body;
+                try {
+                    JSONObject o = new JSONObject().put("name", n).put("text", t).put("by", OwnerProfile.id(a))
+                            .put("ts", new JSONObject().put(".sv", "timestamp"));
+                    if (postBadge != null) o.put("badge", postBadge);
+                    body = o.toString();
+                } catch (Exception e) { return; }
+                CreatorsFirebase.async("POST", db + "/news" + auth, body, res -> {
+                    if (res == null) { toast("فشل النشر (تأكد من القواعد المنشورة)"); return; }
+                    in.setText("");
+                    toast("تم نشر الخبر");
+                    loadNews(list);
+                });
+            });
+            content.addView(CreatorsUi.text(a, "الأخبار المنشورة", 13, Color.WHITE, true), CreatorsUi.matchWrap(a, 14));
+            content.addView(list);
+            loadNews(list);
+        }
+
+        void loadNews(final LinearLayout list) {
+            list.removeAllViews();
+            list.addView(note("جاري التحميل..."));
+            CreatorsFirebase.async("GET", db + "/news.json?orderBy=%22%24key%22&limitToLast=40", null, res -> {
+                if (!dialog.isShowing()) return;
+                list.removeAllViews();
+                JSONObject all = parse(res);
+                List<String> keys = new ArrayList<>();
+                Iterator<String> it = all.keys();
+                while (it.hasNext()) keys.add(it.next());
+                Collections.sort(keys, Collections.reverseOrder());
+                if (keys.isEmpty()) { list.addView(note("لا توجد أخبار")); return; }
+                SimpleDateFormat fmt = new SimpleDateFormat("MM/dd HH:mm", Locale.US);
+                for (final String k : keys) {
+                    JSONObject m = all.optJSONObject(k);
+                    if (m == null) continue;
+                    LinearLayout row = new LinearLayout(a);
+                    row.setOrientation(LinearLayout.VERTICAL);
+                    row.setPadding(dp(10), dp(8), dp(10), dp(8));
+                    row.setBackground(CreatorsUi.rounded(CreatorsUi.TILE, 14 * d, CreatorsUi.TILE_BORDER, d));
+                    long ts = m.optLong("ts", 0);
+                    row.addView(CreatorsUi.text(a, m.optString("name", "?") + (ts > 0 ? "  •  " + fmt.format(new Date(ts)) : ""),
+                            12, CreatorsUi.GRAY, false));
+                    String txt = m.optString("text", "");
+                    if (txt.length() > 160) txt = txt.substring(0, 160) + "...";
+                    row.addView(CreatorsUi.text(a, txt, 14, Color.WHITE, false));
+                    TextView del = CreatorsUi.pill(a, "حذف", 0xFF7A1C1C);
+                    row.addView(del, CreatorsUi.matchWrap(a, 6));
+                    del.setOnClickListener(v -> confirm("حذف هذا الخبر؟", () ->
+                            put("/news/" + k, null, () -> { toast("تم الحذف"); loadNews(list); })));
+                    list.addView(row, CreatorsUi.matchWrap(a, 6));
+                }
+            });
+        }
+
+        // ------------------------------------------------------------ devices
+
+        JSONObject devices = new JSONObject();
+        JSONObject bannedDevs = new JSONObject();
+        String devQuery = "";
+
+        void devicesTab() {
+            content.removeAllViews();
+            content.addView(note("جاري التحميل..."));
+            CreatorsFirebase.async("GET", db + "/devices" + auth, null, dv ->
+                    CreatorsFirebase.async("GET", db + "/bannedDevices" + auth, null, bd -> {
+                        if (!dialog.isShowing()) return;
+                        if (dv == null) {
+                            content.removeAllViews();
+                            content.addView(note("تعذر التحميل"));
+                            return;
+                        }
+                        devices = parse(dv);
+                        bannedDevs = parse(bd);
+                        renderDevices();
+                    }));
+        }
+
+        boolean devBanned(String id) { return untilOf(bannedDevs.opt(id)) > System.currentTimeMillis(); }
+
+        void renderDevices() {
+            content.removeAllViews();
+            int nb = 0;
+            Iterator<String> bi = bannedDevs.keys();
+            while (bi.hasNext()) if (devBanned(bi.next())) nb++;
+            content.addView(CreatorsUi.text(a, "الأجهزة المسجلة: " + devices.length() + "   المحظورة: " + nb,
+                    12, CreatorsUi.GRAY, false));
+            final EditText search = CreatorsUi.input(a, "بحث بالموديل أو اسم الحساب", InputType.TYPE_CLASS_TEXT);
+            search.setText(devQuery);
+            content.addView(search, CreatorsUi.matchWrap(a, 6));
+            final LinearLayout rows = new LinearLayout(a);
+            rows.setOrientation(LinearLayout.VERTICAL);
+            content.addView(rows);
+            search.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence s, int st, int c, int af) {}
+                @Override public void onTextChanged(CharSequence s, int st, int b, int c) {}
+                @Override public void afterTextChanged(Editable s) {
+                    devQuery = s.toString();
+                    fillDevices(rows);
+                }
+            });
+            fillDevices(rows);
+        }
+
+        void fillDevices(LinearLayout rows) {
+            rows.removeAllViews();
+            final String f = devQuery.trim().toLowerCase(Locale.ROOT);
+            List<String> ids = new ArrayList<>();
+            Iterator<String> it = devices.keys();
+            while (it.hasNext()) {
+                String id = it.next();
+                JSONObject dv = devices.optJSONObject(id);
+                if (dv == null) continue;
+                String hay = (dv.optString("brand") + " " + dv.optString("model") + " " + dv.optString("name")).toLowerCase(Locale.ROOT);
+                if (!f.isEmpty() && !hay.contains(f)) continue;
+                ids.add(id);
+            }
+            Collections.sort(ids, new Comparator<String>() {
+                @Override public int compare(String x, String y) {
+                    long tx = devices.optJSONObject(x).optLong("ts", 0);
+                    long ty = devices.optJSONObject(y).optLong("ts", 0);
+                    return tx == ty ? x.compareTo(y) : (tx < ty ? 1 : -1);
+                }
+            });
+            if (ids.isEmpty()) { rows.addView(note("لا توجد أجهزة")); return; }
+            SimpleDateFormat fmt = new SimpleDateFormat("yyyy/MM/dd HH:mm", Locale.US);
+            int shown = 0;
+            for (final String id : ids) {
+                if (++shown > 60) { rows.addView(note("اكتب في البحث لعرض المزيد")); break; }
+                JSONObject dv = devices.optJSONObject(id);
+                final String label = (dv.optString("brand") + " " + dv.optString("model")).trim();
+                LinearLayout row = new LinearLayout(a);
+                row.setOrientation(LinearLayout.VERTICAL);
+                row.setPadding(dp(10), dp(8), dp(10), dp(8));
+                row.setBackground(CreatorsUi.rounded(CreatorsUi.TILE, 14 * d, CreatorsUi.TILE_BORDER, d));
+                row.addView(CreatorsUi.text(a, label.isEmpty() ? "جهاز" : label, 14, Color.WHITE, true));
+                String sub = "Android " + dv.optString("release", "?") + " (API " + dv.optInt("sdk", 0) + ")";
+                long ts = dv.optLong("ts", 0);
+                if (ts > 0) sub += "  •  آخر ظهور " + fmt.format(new Date(ts));
+                row.addView(CreatorsUi.text(a, sub, 11, CreatorsUi.GRAY, false));
+                if (!dv.optString("name").isEmpty()) {
+                    row.addView(CreatorsUi.text(a, "الحساب: " + dv.optString("name"), 12, 0xFFFF8A80, false));
+                }
+                if (devBanned(id)) {
+                    row.addView(CreatorsUi.text(a, "محظور " + describe(untilOf(bannedDevs.opt(id))), 12, CreatorsUi.RED, true));
+                }
+                LinearLayout btns = new LinearLayout(a);
+                LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+                blp.setMargins(dp(2), dp(6), dp(2), 0);
+                if (devBanned(id)) {
+                    TextView un = CreatorsUi.pill(a, "فك الحظر", CreatorsUi.GREEN);
+                    btns.addView(un, blp);
+                    un.setOnClickListener(v -> put("/bannedDevices/" + id, null, () -> { toast("تم فك الحظر"); devicesTab(); }));
+                } else {
+                    TextView ban = CreatorsUi.pill(a, "حظر الجهاز", 0xFF7A1C1C);
+                    btns.addView(ban, blp);
+                    ban.setOnClickListener(v -> showBanDialog(a, token, "bannedDevices", id, label, () -> devicesTab()));
+                }
+                TextView rm = CreatorsUi.pill(a, "حذف السجل", 0xFF3A2A2A);
+                btns.addView(rm, new LinearLayout.LayoutParams(blp));
+                rm.setOnClickListener(v -> confirm("حذف سجل هذا الجهاز؟", () ->
+                        put("/devices/" + id, null, () -> { toast("تم الحذف"); devicesTab(); })));
+                row.addView(btns);
+                rows.addView(row, CreatorsUi.matchWrap(a, 6));
+            }
+        }
+
+        // ------------------------------------------------------------ settings
+
+        void settingsTab() {
             content.removeAllViews();
             content.addView(note("جاري التحميل..."));
             CreatorsFirebase.async("GET", db + "/settings" + auth, null, res -> {
                 if (!dialog.isShowing()) return;
-                JSONObject s = new JSONObject();
-                try { if (res != null && !res.trim().equals("null")) s = new JSONObject(res); } catch (Exception ignored) {}
+                JSONObject s = parse(res);
                 content.removeAllViews();
-                final boolean[] locked = {s.optBoolean("chatLocked", false)};
 
-                final TextView lock = CreatorsUi.pill(a, locked[0] ? "فتح الدردشة (مقفلة الآن)" : "قفل الدردشة", locked[0] ? CreatorsUi.GREEN : 0xFF7A1C1C);
-                content.addView(lock, CreatorsUi.matchWrap(a, 6));
-                lock.setOnClickListener(v -> {
-                    final boolean next = !locked[0];
-                    put("/settings/chatLocked", next ? "true" : "false", () -> {
-                        locked[0] = next;
-                        lock.setText(next ? "فتح الدردشة (مقفلة الآن)" : "قفل الدردشة");
-                        lock.setBackground(CreatorsUi.rounded(next ? CreatorsUi.GREEN : 0xFF7A1C1C, 20 * d, 0, d));
-                        toast(next ? "تم قفل الدردشة" : "تم فتح الدردشة");
+                TextView editProfile = CreatorsUi.pill(a, "تعديل اسمي وصورتي", CreatorsUi.TILE);
+                content.addView(editProfile, CreatorsUi.matchWrap(a, 4));
+                editProfile.setOnClickListener(v -> OwnerProfile.setup(a, token, null));
+
+                content.addView(CreatorsUi.text(a, "إحصائيات", 13, Color.WHITE, true), CreatorsUi.matchWrap(a, 14));
+                final TextView stats = CreatorsUi.text(a, "جاري الحساب...", 12, CreatorsUi.GRAY, false);
+                content.addView(stats, CreatorsUi.matchWrap(a, 4));
+                final String[] nodes = {"profiles", "devices", "news", "channels", "requests", "banned", "bannedDevices"};
+                final String[] labels = {"الحسابات", "الأجهزة", "الأخبار", "القنوات", "الطلبات", "حظر حسابات", "حظر أجهزة"};
+                final int[] cnt = new int[nodes.length];
+                for (int i = 0; i < nodes.length; i++) {
+                    final int idx = i;
+                    CreatorsFirebase.async("GET", db + "/" + nodes[i] + ".json?shallow=true&auth=" + token, null, r -> {
+                        cnt[idx] = parse(r).length();
+                        StringBuilder sb = new StringBuilder();
+                        for (int k = 0; k < nodes.length; k++) {
+                            if (k > 0) sb.append("   ");
+                            sb.append(labels[k]).append(": ").append(cnt[k]);
+                        }
+                        stats.setText(sb.toString());
                     });
-                });
+                }
 
-                content.addView(CreatorsUi.text(a, "رسالة مثبتة أعلى الدردشة (اتركها فارغة للحذف)", 13, Color.WHITE, true), CreatorsUi.matchWrap(a, 14));
+                content.addView(CreatorsUi.text(a, "رسالة مثبتة أعلى الأخبار (اتركها فارغة للحذف)", 13, Color.WHITE, true), CreatorsUi.matchWrap(a, 16));
                 final EditText pin = CreatorsUi.input(a, "الرسالة المثبتة", InputType.TYPE_CLASS_TEXT);
                 pin.setText(s.optString("pinned", ""));
                 content.addView(pin, CreatorsUi.matchWrap(a, 6));
@@ -302,10 +533,26 @@ final class OwnerPanel {
                     put("/settings/pinned", t.isEmpty() ? null : JSONObject.quote(t), () -> toast("تم الحفظ"));
                 });
 
-                TextView clear = CreatorsUi.pill(a, "مسح كل رسائل الدردشة", 0xFF7A1C1C);
-                content.addView(clear, CreatorsUi.matchWrap(a, 16));
-                clear.setOnClickListener(v -> confirm("مسح كل الرسائل نهائيا؟", () ->
-                        put("/chat/messages", null, () -> toast("تم مسح الدردشة"))));
+                content.addView(CreatorsUi.text(a, "إعلان يظهر لكل مستخدم عند فتح التطبيق (مرة واحدة لكل تغيير)", 13, Color.WHITE, true), CreatorsUi.matchWrap(a, 16));
+                final EditText ann = CreatorsUi.input(a, "نص الإعلان", InputType.TYPE_CLASS_TEXT);
+                ann.setText(s.optString("announcement", ""));
+                content.addView(ann, CreatorsUi.matchWrap(a, 6));
+                TextView saveAnn = CreatorsUi.pill(a, "حفظ الإعلان", CreatorsUi.RED);
+                content.addView(saveAnn, CreatorsUi.matchWrap(a, 6));
+                saveAnn.setOnClickListener(v -> {
+                    String t = ann.getText().toString().trim();
+                    if (t.length() > 500) t = t.substring(0, 500);
+                    put("/settings/announcement", t.isEmpty() ? null : JSONObject.quote(t), () -> toast("تم الحفظ"));
+                });
+
+                TextView clear = CreatorsUi.pill(a, "مسح كل الأخبار", 0xFF7A1C1C);
+                content.addView(clear, CreatorsUi.matchWrap(a, 18));
+                clear.setOnClickListener(v -> confirm("مسح كل الأخبار نهائيا؟", () ->
+                        put("/news", null, () -> toast("تم مسح الأخبار"))));
+                TextView clearDev = CreatorsUi.pill(a, "مسح سجل الأجهزة (الحظر يبقى)", 0xFF7A1C1C);
+                content.addView(clearDev, CreatorsUi.matchWrap(a, 8));
+                clearDev.setOnClickListener(v -> confirm("مسح سجل كل الأجهزة؟", () ->
+                        put("/devices", null, () -> toast("تم المسح"))));
             });
         }
 

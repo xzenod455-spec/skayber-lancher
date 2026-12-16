@@ -60,7 +60,7 @@ public final class ChatUi {
     public static void show(Activity a) {
         final String db = CreatorsFirebase.db(a);
         if (db.isEmpty()) {
-            Toast.makeText(a, "الدردشة غير مفعّلة بعد", Toast.LENGTH_LONG).show();
+            Toast.makeText(a, "الأخبار غير مفعّلة بعد", Toast.LENGTH_LONG).show();
             return;
         }
         new Screen(a, db).open();
@@ -81,7 +81,11 @@ public final class ChatUi {
         LinearLayout bottom;
 
         String ownerToken;
+        boolean staffIsOwner;
         JSONObject verified = new JSONObject();
+        JSONObject staff = new JSONObject();
+        String staffRaw = "";
+        final java.util.Map<String, android.graphics.Bitmap> faces = new java.util.HashMap<>();
         boolean locked;
         boolean banned;
         long bannedUntil;
@@ -117,7 +121,7 @@ public final class ChatUi {
             ImageView logo = new ImageView(a);
             logo.setImageResource(R.drawable.skayber_ic_chat);
             header.addView(logo, new LinearLayout.LayoutParams(dp(32), dp(32)));
-            TextView title = CreatorsUi.text(a, "الدردشة", 18, Color.WHITE, true);
+            TextView title = CreatorsUi.text(a, "الأخبار", 18, Color.WHITE, true);
             LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             tlp.setMarginStart(dp(8));
             header.addView(title, tlp);
@@ -181,19 +185,28 @@ public final class ChatUi {
             final String pid = ChatSession.pid(a);
             new Thread(() -> {
                 CreatorsFirebase.Resp msgs = CreatorsFirebase.request("GET",
-                        db + "/chat/messages.json?orderBy=%22%24key%22&limitToLast=60", null, null, null);
-                CreatorsFirebase.Resp ver = null, set = null, ban = null;
+                        db + "/news.json?orderBy=%22%24key%22&limitToLast=60", null, null, null);
+                CreatorsFirebase.Resp ver = null, set = null, ban = null, stf = null;
                 if (extras) {
                     ver = CreatorsFirebase.request("GET", db + "/verified.json", null, null, null);
                     set = CreatorsFirebase.request("GET", db + "/settings.json", null, null, null);
+                    stf = CreatorsFirebase.request("GET", db + "/staffProfiles.json", null, null, null);
                     if (!pid.isEmpty()) {
                         ban = CreatorsFirebase.request("GET", db + "/banned/" + Uri.encode(pid) + ".json", null, null, null);
                     }
                 }
-                final CreatorsFirebase.Resp fm = msgs, fv = ver, fs = set, fb = ban;
+                final CreatorsFirebase.Resp fm = msgs, fv = ver, fs = set, fb = ban, fp = stf;
                 ui(() -> {
                     inFlight = false;
                     if (!dialog.isShowing()) return;
+                    if (fp != null && fp.code == 200 && !fp.body.trim().equals(staffRaw)) {
+                        staffRaw = fp.body.trim();
+                        try {
+                            staff = staffRaw.equals("null") ? new JSONObject() : new JSONObject(staffRaw);
+                            faces.clear();
+                        } catch (Exception ignored) {}
+                        lastSig = "";
+                    }
                     apply(fm, fv, fs, fb);
                 });
             }).start();
@@ -223,7 +236,7 @@ public final class ChatUi {
             if (msgs.code != 200) {
                 if (firstLoad) {
                     list.removeAllViews();
-                    list.addView(CreatorsUi.text(a, "تعذر تحميل الرسائل", 14, CreatorsUi.GRAY, false));
+                    list.addView(CreatorsUi.text(a, "تعذر تحميل الأخبار", 14, CreatorsUi.GRAY, false));
                 }
                 return;
             }
@@ -244,7 +257,7 @@ public final class ChatUi {
             firstLoad = false;
             list.removeAllViews();
             if (keys.isEmpty()) {
-                TextView e = CreatorsUi.text(a, "لا توجد رسائل بعد. كن أول من يكتب!", 14, CreatorsUi.GRAY, false);
+                TextView e = CreatorsUi.text(a, "لا توجد أخبار بعد", 14, CreatorsUi.GRAY, false);
                 e.setGravity(Gravity.CENTER);
                 e.setPadding(0, dp(24), 0, 0);
                 list.addView(e);
@@ -266,12 +279,24 @@ public final class ChatUi {
 
             LinearLayout top = new LinearLayout(a);
             top.setGravity(Gravity.CENTER_VERTICAL);
+            String by = m.optString("by", "");
+            JSONObject sp = by.isEmpty() ? null : staff.optJSONObject(by);
+            if (sp != null && !sp.optString("avatar").isEmpty()) {
+                android.graphics.Bitmap face = faces.get(by);
+                if (face == null) {
+                    face = OwnerProfile.decode(sp.optString("avatar"));
+                    if (face != null) faces.put(by, face);
+                }
+                LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(dp(34), dp(34));
+                alp.setMarginEnd(dp(8));
+                top.addView(OwnerProfile.avatarView(a, face), alp);
+            }
             TextView name = CreatorsUi.text(a, m.optString("name", "?"), 13, mine ? 0xFFFF8A80 : Color.WHITE, true);
             name.setSingleLine(true);
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             top.addView(name, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            String badge = Badges.typeOf(verified, pid);
+            String badge = m.has("badge") ? Badges.norm(m.optString("badge")) : Badges.typeOf(verified, pid);
             if (badge != null) {
                 ImageView check = new ImageView(a);
                 check.setImageResource(Badges.icon(badge));
@@ -285,7 +310,11 @@ public final class ChatUi {
             long ts = m.optLong("ts", 0);
             if (ts > 0) top.addView(CreatorsUi.text(a, clock.format(new Date(ts)), 11, CreatorsUi.GRAY, false));
             box.addView(top);
-            box.addView(CreatorsUi.text(a, m.optString("text", ""), 14, Color.WHITE, false));
+            TextView body = CreatorsUi.text(a, m.optString("text", ""), 14, Color.WHITE, false);
+            android.text.util.Linkify.addLinks(body, android.text.util.Linkify.WEB_URLS);
+            body.setLinkTextColor(0xFFFF8A80);
+            body.setOnLongClickListener(v -> box.performLongClick());
+            box.addView(body);
 
             box.setOnLongClickListener(v -> {
                 if (ownerToken == null) return false;
@@ -299,16 +328,29 @@ public final class ChatUi {
 
         void renderBottom() {
             bottom.removeAllViews();
-            if (banned) {
-                bottom.addView(notice("تم حظرك من الدردشة (" + OwnerPanel.describe(bannedUntil) + ")"));
-                return;
-            }
-            if (locked && ownerToken == null) {
-                bottom.addView(notice("الدردشة مقفلة حاليا"));
+            if (ownerToken != null) {
+                LinearLayout row = new LinearLayout(a);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                final EditText input = CreatorsUi.input(a, "اكتب خبرا...", InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+                input.setSingleLine(false);
+                input.setMaxLines(4);
+                row.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+                TextView send = CreatorsUi.pill(a, "نشر", CreatorsUi.RED);
+                LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                slp.setMarginStart(dp(6));
+                row.addView(send, slp);
+                bottom.addView(row);
+                send.setOnClickListener(v -> {
+                    String t = input.getText().toString();
+                    input.setText("");
+                    send(t);
+                });
                 return;
             }
             if (!ChatSession.signedIn(a)) {
-                bottom.addView(CreatorsUi.text(a, "سجّل الدخول حتى تراسل", 13, CreatorsUi.GRAY, false));
+                bottom.addView(CreatorsUi.text(a, "سجّل الدخول لتختار اسمك وشارتك", 13, CreatorsUi.GRAY, false));
                 LinearLayout row = new LinearLayout(a);
                 TextView google = CreatorsUi.pill(a, "الدخول بجوجل", CreatorsUi.RED);
                 TextView discord = CreatorsUi.pill(a, "الدخول بديسكورد", 0xFF5865F2);
@@ -321,35 +363,63 @@ public final class ChatUi {
                 discord.setOnClickListener(v -> ChatAuth.discord(a, this::onProvider));
                 return;
             }
-            LinearLayout row = new LinearLayout(a);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            final EditText input = CreatorsUi.input(a, "اكتب رسالة...", InputType.TYPE_CLASS_TEXT
-                    | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-            input.setImeOptions(EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_SEND);
-            input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(MAX_TEXT)});
-            row.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView send = CreatorsUi.pill(a, "إرسال", CreatorsUi.RED);
-            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            slp.setMarginStart(dp(6));
-            row.addView(send, slp);
-            bottom.addView(row);
-            TextView me = CreatorsUi.text(a, "تكتب باسم " + ChatSession.name(a) + "  •  تسجيل خروج", 11, CreatorsUi.GRAY, false);
-            me.setPadding(dp(4), dp(4), dp(4), 0);
-            me.setOnClickListener(v -> {
-                ChatSession.signOut(a);
-                renderBottom();
-            });
-            bottom.addView(me);
-            send.setOnClickListener(v -> {
-                String t = input.getText().toString();
-                input.setText("");
-                send(t);
-            });
-            input.setOnEditorActionListener((v, actionId, event) -> {
-                if (actionId == EditorInfo.IME_ACTION_SEND) { send.performClick(); return true; }
-                return false;
-            });
+            TextView me = CreatorsUi.pill(a, "حسابي: " + ChatSession.name(a), CreatorsUi.TILE);
+            bottom.addView(me, CreatorsUi.matchWrap(a, 4));
+            me.setOnClickListener(v -> accountSheet());
+        }
+
+        /** The signed-in person picks which of the badges shows next to their name. All three are open. */
+        void accountSheet() {
+            final Dialog dlg = CreatorsUi.baseDialog(a, false);
+            LinearLayout card = new LinearLayout(a);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            card.setPadding(dp(16), dp(14), dp(16), dp(14));
+            card.setBackground(CreatorsUi.rounded(CreatorsUi.BG, 22 * d, CreatorsUi.BORDER, d));
+            card.addView(CreatorsUi.text(a, ChatSession.name(a), 18, Color.WHITE, true));
+            card.addView(CreatorsUi.text(a, "اختر الشارة التي تظهر بجانب اسمك", 12, CreatorsUi.GRAY, false),
+                    CreatorsUi.matchWrap(a, 4));
+            final String cur = ChatSession.badge(a);
+            final String[] opts = {Badges.CREATOR, Badges.PURPLE, Badges.WHITE, ""};
+            for (final String o : opts) {
+                LinearLayout line = new LinearLayout(a);
+                line.setGravity(Gravity.CENTER_VERTICAL);
+                line.setPadding(dp(12), dp(8), dp(12), dp(8));
+                line.setBackground(CreatorsUi.rounded(o.equals(cur) ? CreatorsUi.RED : CreatorsUi.TILE, 16 * d, 0, d));
+                if (!o.isEmpty()) {
+                    ImageView iv = new ImageView(a);
+                    iv.setImageResource(Badges.icon(o));
+                    line.addView(iv, new LinearLayout.LayoutParams(dp(28), dp(28)));
+                }
+                TextView t = CreatorsUi.text(a, o.isEmpty() ? "بدون شارة" : Badges.label(o), 15, Color.WHITE, true);
+                LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                tlp.setMarginStart(dp(10));
+                line.addView(t, tlp);
+                line.setOnClickListener(v -> { dlg.dismiss(); chooseBadge(o); });
+                card.addView(line, CreatorsUi.matchWrap(a, 8));
+            }
+            TextView out = CreatorsUi.pill(a, "تسجيل خروج", 0xFF7A1C1C);
+            card.addView(out, CreatorsUi.matchWrap(a, 12));
+            out.setOnClickListener(v -> { ChatSession.signOut(a); dlg.dismiss(); renderBottom(); });
+            TextView close = CreatorsUi.pill(a, "إغلاق", 0xFF3A2A2A);
+            card.addView(close, CreatorsUi.matchWrap(a, 8));
+            close.setOnClickListener(v -> dlg.dismiss());
+            CreatorsUi.showCard(a, dlg, card, 340, 0);
+        }
+
+        void chooseBadge(final String type) {
+            ChatSession.setBadge(a, type);
+            final String pid = ChatSession.pid(a);
+            new Thread(() -> {
+                String token = ChatSession.token(a);
+                if (token == null) { toast("تعذر الاتصال بالسيرفر"); return; }
+                String url = db + "/badgeChoice/" + Uri.encode(pid) + ".json?auth=" + token;
+                CreatorsFirebase.Resp r = type.isEmpty()
+                        ? CreatorsFirebase.request("DELETE", url, null, null, null)
+                        : CreatorsFirebase.request("PUT", url, "application/json", JSONObject.quote(type), null);
+                toast(r.code == 200 ? "تم تحديث الشارة" : "تعذر حفظ الشارة");
+            }).start();
         }
 
         TextView notice(String s) {
@@ -363,25 +433,26 @@ public final class ChatUi {
 
         void send(String raw) {
             final String text = raw.trim();
-            if (text.isEmpty()) return;
-            final String t = text.length() > MAX_TEXT ? text.substring(0, MAX_TEXT) : text;
-            final String pid = ChatSession.pid(a);
-            final String name = ChatSession.name(a);
+            final String token = ownerToken;
+            if (text.isEmpty() || token == null) return;
+            final String name = staffIsOwner && !OwnerProfile.name(a).isEmpty() ? OwnerProfile.name(a)
+                    : (ChatSession.signedIn(a) ? ChatSession.name(a) : "الإدارة");
+            String b = Badges.norm(ChatSession.badge(a));
+            if (b == null) b = staffIsOwner ? Badges.PURPLE : Badges.CREATOR;
+            final String badge = b;
             new Thread(() -> {
-                String token = ChatSession.token(a);
-                if (token == null) { toast("تعذر الاتصال بالسيرفر"); return; }
                 String body;
                 try {
-                    body = new JSONObject().put("uid", ChatSession.uid(a)).put("pid", pid)
-                            .put("name", name).put("text", t)
+                    body = new JSONObject().put("name", name).put("text", text).put("badge", badge)
+                            .put("by", staffIsOwner ? OwnerProfile.id(a) : "")
                             .put("ts", new JSONObject().put(".sv", "timestamp")).toString();
                 } catch (Exception e) { return; }
                 CreatorsFirebase.Resp r = CreatorsFirebase.request("POST",
-                        db + "/chat/messages.json?auth=" + token, "application/json", body, null);
+                        db + "/news.json?auth=" + token, "application/json", body, null);
                 if (r.code == 200) {
-                    ui(() -> { tickCount = 0; if (!inFlight) fetch(); });
+                    ui(() -> { tickCount = 0; lastSig = ""; if (!inFlight) fetch(); });
                 } else {
-                    toast(r.code == 401 ? "ما تقدر ترسل الآن (محظور أو الدردشة مقفلة)" : "تعذر الإرسال");
+                    toast("تعذر النشر (انتهت الجلسة أو القواعد غير منشورة)");
                 }
             }).start();
         }
@@ -422,7 +493,7 @@ public final class ChatUi {
             card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
             card.setPadding(dp(16), dp(14), dp(16), dp(14));
             card.setBackground(CreatorsUi.rounded(CreatorsUi.BG, 22 * d, CreatorsUi.BORDER, d));
-            card.addView(CreatorsUi.text(a, "اختر اسمك في الدردشة", 18, Color.WHITE, true));
+            card.addView(CreatorsUi.text(a, "اختر اسمك", 18, Color.WHITE, true));
             card.addView(CreatorsUi.text(a, "من 3 إلى 20 حرف. لا يمكن تغييره لاحقا.", 12, CreatorsUi.GRAY, false),
                     CreatorsUi.matchWrap(a, 4));
             final EditText nameInput = CreatorsUi.input(a, "الاسم", InputType.TYPE_CLASS_TEXT);
@@ -487,20 +558,21 @@ public final class ChatUi {
         // ------------------------------------------------------------ owner tools
 
         void onGear() {
-            if (ownerToken != null) {
+            if (ownerToken != null && staffIsOwner) {
                 OwnerPanel.show(a, ownerToken);
                 return;
             }
             CreatorsUi.askStaff(a, (owner, token) -> {
-                if (!owner) {
-                    Toast.makeText(a, "هذا رمز المراجعة وليس رمز المالك", Toast.LENGTH_SHORT).show();
-                    return;
-                }
                 ownerToken = token;
+                staffIsOwner = owner;
                 gear.setTextColor(CreatorsUi.RED);
                 renderBottom();
-                Toast.makeText(a, "وضع المالك: اضغط مطولا على أي رسالة", Toast.LENGTH_LONG).show();
-                OwnerPanel.show(a, token);
+                if (owner) {
+                    Toast.makeText(a, "وضع المالك: تقدر تنشر وتحذف الأخبار", Toast.LENGTH_LONG).show();
+                    OwnerPanel.show(a, token);
+                } else {
+                    Toast.makeText(a, "وضع المشرف: تقدر تنشر الأخبار", Toast.LENGTH_LONG).show();
+                }
             });
         }
 
@@ -515,11 +587,11 @@ public final class ChatUi {
             card.setBackground(CreatorsUi.rounded(CreatorsUi.BG, 22 * d, CreatorsUi.BORDER, d));
             card.addView(CreatorsUi.text(a, m.optString("name", "?"), 16, Color.WHITE, true));
 
-            TextView del = CreatorsUi.pill(a, "حذف الرسالة", CreatorsUi.RED);
+            TextView del = CreatorsUi.pill(a, "حذف الخبر", CreatorsUi.RED);
             card.addView(del, CreatorsUi.matchWrap(a, 10));
             del.setOnClickListener(v -> {
                 md.dismiss();
-                CreatorsFirebase.async("DELETE", db + "/chat/messages/" + key + ".json?auth=" + token, null, res -> {
+                CreatorsFirebase.async("DELETE", db + "/news/" + key + ".json?auth=" + token, null, res -> {
                     Toast.makeText(a, res != null ? "تم الحذف" : "فشلت العملية", Toast.LENGTH_SHORT).show();
                     tickCount = 0;
                     lastSig = "";

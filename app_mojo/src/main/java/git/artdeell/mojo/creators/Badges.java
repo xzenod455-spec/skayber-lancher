@@ -25,6 +25,12 @@ final class Badges {
         return R.drawable.skayber_verified_badge;
     }
 
+    /** The type name when it is one of the three badges, otherwise null. */
+    static String norm(String v) {
+        if (CREATOR.equals(v) || PURPLE.equals(v) || WHITE.equals(v)) return v;
+        return null;
+    }
+
     /** Type for this account, or null when it is not verified. Old entries (true) count as creator. */
     static String typeOf(JSONObject verified, String pid) {
         if (pid == null || pid.isEmpty() || !verified.has(pid)) return null;

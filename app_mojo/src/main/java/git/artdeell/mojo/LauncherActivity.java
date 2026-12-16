@@ -65,6 +65,12 @@ public class LauncherActivity extends BaseActivity {
     private ProgressServiceKeeper mProgressServiceKeeper;
     private NotificationManager mNotificationManager;
     private static ActivityResultLauncher<String> mRequestPermissionLauncher;
+    private ActivityResultLauncher<String> mImagePicker;
+
+    /** Opens the gallery to choose an image (used for the owner profile picture). */
+    public void pickImage() {
+        if (mImagePicker != null) mImagePicker.launch("image/*");
+    }
 
     /* Allows to switch from one button "type" to another */
     private final FragmentManager.FragmentLifecycleCallbacks mFragmentCallbackListener = new FragmentManager.FragmentLifecycleCallbacks() {
@@ -187,6 +193,10 @@ public class LauncherActivity extends BaseActivity {
                 isAllowed -> {
                     if(!isAllowed) Tools.runOnUiThread(() -> Toast.makeText(this, R.string.notification_permission_toast, Toast.LENGTH_LONG).show());
                 }
+        );
+        mImagePicker = this.registerForActivityResult(
+                new ActivityResultContracts.GetContent(),
+                uri -> git.artdeell.mojo.creators.OwnerProfile.onPicked(this, uri)
         );
         checkNotificationPermission();
         if(LauncherPreferences.PREF_MIGRATION_NOTICE)

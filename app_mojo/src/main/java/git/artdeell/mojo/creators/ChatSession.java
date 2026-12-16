@@ -35,7 +35,13 @@ final class ChatSession {
 
     static void save(Context c, String pid, String provider, String name) {
         sp(c).edit().putString("pid", pid).putString("provider", provider).putString("name", name).apply();
+        DeviceGuard.registerAsync(c);
     }
+
+    /** The badge this person chose to show next to the name ("" = none). */
+    static String badge(Context c) { return sp(c).getString("badge", ""); }
+
+    static void setBadge(Context c, String b) { sp(c).edit().putString("badge", b == null ? "" : b).apply(); }
 
     static void signOut(Context c) {
         sp(c).edit().remove("pid").remove("provider").remove("name").apply();
