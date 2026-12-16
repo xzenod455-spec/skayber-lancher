@@ -2,4 +2,9 @@
 <resources>
     <string name="firebase_db_url" translatable="false">https://skayber-launcher-default-rtdb.firebaseio.com</string>
     <string name="firebase_api_key" translatable="false">AIzaSyC9Iq6KiaIZPkA7jdeDAZSOBVYJjKuiTaQ</string>
+    <!-- Chat login: Discord (discord.com/developers) and Google (device flow). Leave empty to hide a provider. -->
+    <string name="discord_client_id" translatable="false"></string>
+    <string name="discord_redirect_uri" translatable="false">https://skayber-launcher.firebaseapp.com/discord</string>
+    <string name="google_client_id" translatable="false"></string>
+    <string name="google_client_secret" translatable="false"></string>
 </resources>

@@ -95,6 +95,9 @@ public class MainMenuFragment extends Fragment {
         mDiscordButton.setOnClickListener(v -> Tools.openURL(requireActivity(), getString(R.string.social_media_invite)));
         view.findViewById(R.id.creators_button).setOnClickListener(v ->
                 git.artdeell.mojo.creators.CreatorsUi.showList(requireActivity()));
+        View chatButton = view.findViewById(R.id.chat_button);
+        if (chatButton != null) chatButton.setOnClickListener(v ->
+                git.artdeell.mojo.creators.ChatUi.show(requireActivity()));
         mCustomControlButton.setOnClickListener(v -> startActivity(new Intent(requireContext(), CustomControlsActivity.class)));
         mInstallJarButton.setOnClickListener(v -> runInstallerWithConfirmation());
         // Tap: Skayber version manager (mods / resource packs / worlds). Long-press: the classic profile editor.

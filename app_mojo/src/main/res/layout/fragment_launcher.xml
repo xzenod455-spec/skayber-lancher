@@ -22,13 +22,19 @@
 				android:layout_width="0dp"
 				android:layout_height="0dp"
 				android:orientation="vertical"
-				app:layout_constraintGuide_percent="0.3333"/>
+				app:layout_constraintGuide_percent="0.30"/>
 			<androidx.constraintlayout.widget.Guideline
 				android:id="@+id/center_guideline_2"
 				android:layout_width="0dp"
 				android:layout_height="0dp"
 				android:orientation="vertical"
-				app:layout_constraintGuide_percent="0.6667"/>
+				app:layout_constraintGuide_percent="0.58"/>
+			<androidx.constraintlayout.widget.Guideline
+				android:id="@+id/center_guideline_3"
+				android:layout_width="0dp"
+				android:layout_height="0dp"
+				android:orientation="vertical"
+				app:layout_constraintGuide_percent="0.86"/>
 			<com.kdt.mcgui.LauncherMenuButton
 				android:id="@+id/news_button"
 				style="@style/LauncherMenuButton.Universal"
@@ -71,6 +77,29 @@
 				android:drawableStart="@drawable/ic_youtube"
 				app:layout_constraintTop_toTopOf="parent"
 				app:layout_constraintStart_toEndOf="@id/creators_divider"
+				app:layout_constraintEnd_toStartOf="@id/chat_divider"/>
+			<View
+				android:id="@+id/chat_divider"
+				style="@style/LauncherFragment_Divider"
+				android:layout_marginVertical="@dimen/padding_large"
+				app:layout_constraintTop_toTopOf="parent"
+				app:layout_constraintStart_toStartOf="@id/center_guideline_3"
+				app:layout_constraintEnd_toEndOf="@id/center_guideline_3"
+				app:layout_constraintBottom_toBottomOf="@id/news_button"/>
+			<ImageView
+				android:id="@+id/chat_button"
+				android:layout_width="0dp"
+				android:layout_height="0dp"
+				android:background="?android:attr/selectableItemBackground"
+				android:clickable="true"
+				android:focusable="true"
+				android:padding="@dimen/padding_large"
+				android:scaleType="centerInside"
+				android:src="@drawable/skayber_ic_chat"
+				android:contentDescription="@string/chat_button"
+				app:layout_constraintTop_toTopOf="parent"
+				app:layout_constraintBottom_toBottomOf="@id/news_button"
+				app:layout_constraintStart_toEndOf="@id/chat_divider"
 				app:layout_constraintEnd_toEndOf="parent"/>
 
 

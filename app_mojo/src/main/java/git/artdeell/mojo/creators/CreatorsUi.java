@@ -39,13 +39,13 @@ import git.artdeell.mojo.Tools;
 
 /** "Content creators" screens: public list and channel request form. */
 public final class CreatorsUi {
-    private static final int BG = 0xFF120D0D;
-    private static final int BORDER = 0xFF5A1414;
-    private static final int TILE = 0xFF2A1212;
-    private static final int TILE_BORDER = 0xFF7A1C1C;
-    private static final int RED = 0xFFE53935;
-    private static final int GREEN = 0xFF2E7D32;
-    private static final int GRAY = 0xFFB0A0A0;
+    static final int BG = 0xFF120D0D;
+    static final int BORDER = 0xFF5A1414;
+    static final int TILE = 0xFF2A1212;
+    static final int TILE_BORDER = 0xFF7A1C1C;
+    static final int RED = 0xFFE53935;
+    static final int GREEN = 0xFF2E7D32;
+    static final int GRAY = 0xFFB0A0A0;
 
     private static final List<String> YT_HOSTS = Arrays.asList("youtube.com", "www.youtube.com", "m.youtube.com");
     private static final Pattern HANDLE = Pattern.compile("^@[\\w.\\-]{3,60}$");
@@ -56,11 +56,11 @@ public final class CreatorsUi {
 
     // ------------------------------------------------------------------ helpers
 
-    private static float density(Context c) { return c.getResources().getDisplayMetrics().density; }
+    static float density(Context c) { return c.getResources().getDisplayMetrics().density; }
 
-    private static int dp(Context c, float v) { return Math.round(v * density(c)); }
+    static int dp(Context c, float v) { return Math.round(v * density(c)); }
 
-    private static GradientDrawable rounded(int color, float radiusPx, int stroke, float d) {
+    static GradientDrawable rounded(int color, float radiusPx, int stroke, float d) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color);
         g.setCornerRadius(radiusPx);
@@ -68,7 +68,7 @@ public final class CreatorsUi {
         return g;
     }
 
-    private static TextView text(Context c, String s, float sp, int color, boolean bold) {
+    static TextView text(Context c, String s, float sp, int color, boolean bold) {
         TextView t = new TextView(c);
         t.setText(s);
         t.setTextSize(sp);
@@ -77,7 +77,7 @@ public final class CreatorsUi {
         return t;
     }
 
-    private static TextView pill(Context c, String label, int fill) {
+    static TextView pill(Context c, String label, int fill) {
         float d = density(c);
         TextView t = text(c, label, 13, Color.WHITE, true);
         t.setGravity(Gravity.CENTER);
@@ -87,7 +87,7 @@ public final class CreatorsUi {
         return t;
     }
 
-    private static EditText input(Context c, String hint, int inputType) {
+    static EditText input(Context c, String hint, int inputType) {
         float d = density(c);
         EditText e = new EditText(c);
         e.setHint(hint);
@@ -101,7 +101,7 @@ public final class CreatorsUi {
         return e;
     }
 
-    private static Dialog baseDialog(Activity a, boolean fullscreen) {
+    static Dialog baseDialog(Activity a, boolean fullscreen) {
         Dialog dialog = fullscreen
                 ? new Dialog(a, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
                 : new Dialog(a);
@@ -109,7 +109,7 @@ public final class CreatorsUi {
         return dialog;
     }
 
-    private static void showCard(Activity a, Dialog dialog, View card, int widthDp, int heightPx) {
+    static void showCard(Activity a, Dialog dialog, View card, int widthDp, int heightPx) {
         dialog.setContentView(card);
         dialog.show();
         Window w = dialog.getWindow();
@@ -121,7 +121,7 @@ public final class CreatorsUi {
         }
     }
 
-    private static LinearLayout.LayoutParams matchWrap(Context c, int top) {
+    static LinearLayout.LayoutParams matchWrap(Context c, int top) {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(c, top);
@@ -338,7 +338,17 @@ public final class CreatorsUi {
 
     // ------------------------------------------------------------------ review (admin)
 
+    interface StaffCb { void onStaff(boolean owner, String token); }
+
     private static void askCode(Activity a) {
+        askStaff(a, (owner, token) -> {
+            if (owner) OwnerPanel.show(a, token);
+            else showReview(a, token);
+        });
+    }
+
+    /** Asks for the staff code: the owner code opens the owner panel, the review code the request review. */
+    static void askStaff(Activity a, StaffCb cb) {
         if (CreatorsFirebase.db(a).isEmpty()) {
             Toast.makeText(a, "الطلبات غير مفعّلة بعد", Toast.LENGTH_LONG).show();
             return;
@@ -356,22 +366,32 @@ public final class CreatorsUi {
         TextView ok = pill(a, "دخول", RED);
         card.addView(ok, matchWrap(a, 10));
         ok.setOnClickListener(v -> {
+            final String typed = code.getText().toString().trim();
+            if (typed.isEmpty()) return;
             ok.setEnabled(false);
-            CreatorsFirebase.signIn(a, code.getText().toString().trim(), token -> {
-                ok.setEnabled(true);
-                if (!dialog.isShowing()) return;
-                if (token == null) {
-                    Toast.makeText(a, "الرمز غلط أو ماكو اتصال", Toast.LENGTH_SHORT).show();
+            CreatorsFirebase.signInOwner(a, typed, ownerToken -> {
+                if (ownerToken != null) {
+                    ok.setEnabled(true);
+                    if (dialog.isShowing()) dialog.dismiss();
+                    cb.onStaff(true, ownerToken);
                     return;
                 }
-                dialog.dismiss();
-                showReview(a, token);
+                CreatorsFirebase.signIn(a, typed, token -> {
+                    ok.setEnabled(true);
+                    if (!dialog.isShowing()) return;
+                    if (token == null) {
+                        Toast.makeText(a, "الرمز غلط أو ماكو اتصال", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    dialog.dismiss();
+                    cb.onStaff(false, token);
+                });
             });
         });
         showCard(a, dialog, card, 360, 0);
     }
 
-    private static void showReview(Activity a, String token) {
+    static void showReview(Activity a, String token) {
         final float d = density(a);
         final Dialog dialog = baseDialog(a, false);
         LinearLayout card = new LinearLayout(a);
@@ -424,6 +444,8 @@ public final class CreatorsUi {
         String url = normalizeChannelUrl(r.optString("url"));
         box.addView(text(a, name, 15, Color.WHITE, true));
         box.addView(text(a, url == null ? "رابط غير صالح" : url, 12, GRAY, false));
+        final String pid = r.optString("pid", "");
+        if (!pid.isEmpty()) box.addView(text(a, "حساب الدردشة: " + r.optString("chatName", pid), 12, GRAY, false));
         if (url != null) box.setOnClickListener(v -> Tools.openURL(a, url));
 
         LinearLayout buttons = new LinearLayout(a);
@@ -444,11 +466,19 @@ public final class CreatorsUi {
         accept.setOnClickListener(v -> {
             if (url == null) return;
             String body;
-            try { body = new JSONObject().put("name", name).put("url", url).toString(); }
-            catch (Exception e) { return; }
+            try {
+                JSONObject ch = new JSONObject().put("name", name).put("url", url);
+                if (!pid.isEmpty()) ch.put("pid", pid);
+                body = ch.toString();
+            } catch (Exception e) { return; }
             CreatorsFirebase.async("PUT", db + "/channels/" + id + auth, body, res -> {
-                if (res != null) remove.run();
-                else Toast.makeText(a, "فشل القبول", Toast.LENGTH_SHORT).show();
+                if (res == null) {
+                    Toast.makeText(a, "فشل القبول", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (pid.isEmpty()) { remove.run(); return; }
+                // the creator's chat account gets the verified badge
+                CreatorsFirebase.async("PUT", db + "/verified/" + Uri.encode(pid) + auth, "\"creator\"", done -> remove.run());
             });
         });
         return box;
@@ -507,7 +537,11 @@ public final class CreatorsUi {
             }
             String body;
             try {
-                body = new JSONObject().put("name", n).put("url", normalized).toString();
+                JSONObject req = new JSONObject().put("name", n).put("url", normalized);
+                if (ChatSession.signedIn(a)) {
+                    req.put("pid", ChatSession.pid(a)).put("chatName", ChatSession.name(a));
+                }
+                body = req.toString();
             } catch (Exception e) { return; }
             send.setEnabled(false);
             CreatorsFirebase.async("POST", db + "/requests.json", body, res -> {

@@ -576,6 +576,7 @@
     <string name="launcher_settings_desc">Settings</string>
     <string name="launcher_edit_desc">Edit</string>
     <string name="creators_button">صناع المحتوى</string>
+    <string name="chat_button">الدردشة</string>
     <!-- Raw https link to creators.json (filled automatically by the GitHub build). -->
     <string name="creators_list_url" translatable="false"></string>
 </resources>
