@@ -352,14 +352,11 @@ public final class ChatUi {
             if (!ChatSession.signedIn(a)) {
                 bottom.addView(CreatorsUi.text(a, "سجّل الدخول لتختار اسمك وشارتك", 13, CreatorsUi.GRAY, false));
                 LinearLayout row = new LinearLayout(a);
-                TextView google = CreatorsUi.pill(a, "الدخول بجوجل", CreatorsUi.RED);
                 TextView discord = CreatorsUi.pill(a, "الدخول بديسكورد", 0xFF5865F2);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
                 lp.setMargins(dp(4), dp(6), dp(4), 0);
-                row.addView(google, lp);
-                row.addView(discord, new LinearLayout.LayoutParams(lp));
+                row.addView(discord, lp);
                 bottom.addView(row);
-                google.setOnClickListener(v -> ChatAuth.google(a, this::onProvider));
                 discord.setOnClickListener(v -> ChatAuth.discord(a, this::onProvider));
                 return;
             }

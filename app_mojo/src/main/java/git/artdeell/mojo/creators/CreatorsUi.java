@@ -446,6 +446,23 @@ public final class CreatorsUi {
         box.addView(text(a, url == null ? "رابط غير صالح" : url, 12, GRAY, false));
         final String pid = r.optString("pid", "");
         if (!pid.isEmpty()) box.addView(text(a, "حساب الدردشة: " + r.optString("chatName", pid), 12, GRAY, false));
+        final String device = r.optString("device", "");
+        final TextView deviceLine = text(a, device.isEmpty() ? "بدون تسجيل دخول، ولا معرّف جهاز" : "جاري معرفة الجهاز...", 12, GRAY, false);
+        box.addView(deviceLine);
+        if (!device.isEmpty()) {
+            CreatorsFirebase.async("GET", db + "/devices/" + device + ".json?auth=" + token, null, dv -> {
+                if (dv == null || dv.trim().equals("null")) {
+                    deviceLine.setText("جهاز: " + device.substring(0, Math.min(8, device.length())) + "… (لا سجل له بعد)");
+                    return;
+                }
+                try {
+                    JSONObject o = new JSONObject(dv);
+                    String label = (o.optString("brand") + " " + o.optString("model")).trim();
+                    deviceLine.setText("جهاز: " + (label.isEmpty() ? device : label)
+                            + (o.optString("name", "").isEmpty() ? "" : "  •  حساب الدردشة: " + o.optString("name")));
+                } catch (Exception ignored) {}
+            });
+        }
         if (url != null) box.setOnClickListener(v -> Tools.openURL(a, url));
 
         LinearLayout buttons = new LinearLayout(a);
@@ -456,6 +473,11 @@ public final class CreatorsUi {
         buttons.addView(accept, lp);
         buttons.addView(reject, new LinearLayout.LayoutParams(lp));
         box.addView(buttons, matchWrap(a, 8));
+        if (!device.isEmpty()) {
+            TextView banDevice = pill(a, "حظر هذا الجهاز", 0xFF7A1C1C);
+            box.addView(banDevice, matchWrap(a, 6));
+            banDevice.setOnClickListener(v -> OwnerPanel.showBanDialog(a, token, "bannedDevices", device, name, null));
+        }
 
         final String auth = ".json?auth=" + token;
         Runnable remove = () -> CreatorsFirebase.async("DELETE", db + "/requests/" + id + auth, null, res -> {
@@ -537,7 +559,8 @@ public final class CreatorsUi {
             }
             String body;
             try {
-                JSONObject req = new JSONObject().put("name", n).put("url", normalized);
+                JSONObject req = new JSONObject().put("name", n).put("url", normalized)
+                        .put("device", DeviceGuard.deviceId(a));
                 if (ChatSession.signedIn(a)) {
                     req.put("pid", ChatSession.pid(a)).put("chatName", ChatSession.name(a));
                 }

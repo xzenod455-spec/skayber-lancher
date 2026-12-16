@@ -533,6 +533,28 @@ final class OwnerPanel {
                     put("/settings/pinned", t.isEmpty() ? null : JSONObject.quote(t), () -> toast("تم الحفظ"));
                 });
 
+                content.addView(CreatorsUi.text(a, "تحديث التطبيق التلقائي: اكتب رقم النسخة الجديد (مثل v37_11) ورابط تنزيلها، "
+                        + "وكل جهاز نسخته أقدم يشوف رسالة تحديث عند فتح التطبيق.", 13, Color.WHITE, true), CreatorsUi.matchWrap(a, 16));
+                final EditText verIn = CreatorsUi.input(a, "رقم النسخة الجديد", InputType.TYPE_CLASS_TEXT);
+                verIn.setText(s.optString("latestVersion", ""));
+                content.addView(verIn, CreatorsUi.matchWrap(a, 6));
+                final EditText urlIn = CreatorsUi.input(a, "رابط تنزيل النسخة", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+                urlIn.setTextDirection(View.TEXT_DIRECTION_LTR);
+                urlIn.setText(s.optString("updateUrl", ""));
+                content.addView(urlIn, CreatorsUi.matchWrap(a, 6));
+                TextView saveUpdate = CreatorsUi.pill(a, "حفظ بيانات التحديث", CreatorsUi.RED);
+                content.addView(saveUpdate, CreatorsUi.matchWrap(a, 6));
+                saveUpdate.setOnClickListener(v -> {
+                    String ver = verIn.getText().toString().trim();
+                    String url = urlIn.getText().toString().trim();
+                    if (ver.isEmpty() || !url.startsWith("http")) {
+                        toast("اكتب رقم النسخة ورابطا يبدأ بـ http");
+                        return;
+                    }
+                    put("/settings/latestVersion", JSONObject.quote(ver), () ->
+                            put("/settings/updateUrl", JSONObject.quote(url), () -> toast("تم الحفظ")));
+                });
+
                 content.addView(CreatorsUi.text(a, "إعلان يظهر لكل مستخدم عند فتح التطبيق (مرة واحدة لكل تغيير)", 13, Color.WHITE, true), CreatorsUi.matchWrap(a, 16));
                 final EditText ann = CreatorsUi.input(a, "نص الإعلان", InputType.TYPE_CLASS_TEXT);
                 ann.setText(s.optString("announcement", ""));

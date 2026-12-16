@@ -7,6 +7,8 @@ import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.os.Build;
 import android.provider.Settings;
+import git.artdeell.mojo.BuildConfig;
+import git.artdeell.mojo.Tools;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -109,16 +111,23 @@ public final class DeviceGuard {
                 }
             }
             register(a, db, token);
-            CreatorsFirebase.Resp s = CreatorsFirebase.request("GET",
-                    db + "/settings/announcement.json?auth=" + token, null, null, null);
-            if (s.code != 200 || s.body.trim().equals("null")) return;
-            try {
-                Object v = new JSONTokener(s.body.trim()).nextValue();
-                final String msg = v instanceof String ? (String) v : "";
-                if (!msg.isEmpty() && !msg.equals(sp(a).getString("ann", ""))) {
-                    a.runOnUiThread(() -> showAnnouncement(a, msg));
-                }
-            } catch (Exception ignored) {}
+            CreatorsFirebase.Resp settingsResp = CreatorsFirebase.request("GET",
+                    db + "/settings.json?auth=" + token, null, null, null);
+            if (settingsResp.code != 200 || settingsResp.body.trim().equals("null")) return;
+            JSONObject settings;
+            try { settings = new JSONObject(settingsResp.body); } catch (Exception e) { return; }
+
+            String latest = settings.optString("latestVersion", "").trim();
+            String updateUrl = settings.optString("updateUrl", "").trim();
+            if (!latest.isEmpty() && updateUrl.startsWith("http")
+                    && !latest.equals(BuildConfig.VERSION_NAME)) {
+                a.runOnUiThread(() -> showUpdate(a, latest, updateUrl));
+            }
+
+            String msg = settings.optString("announcement", "");
+            if (!msg.isEmpty() && !msg.equals(sp(a).getString("ann", ""))) {
+                a.runOnUiThread(() -> showAnnouncement(a, msg));
+            }
         }).start();
     }
 
@@ -139,8 +148,9 @@ public final class DeviceGuard {
         LinearLayout card = card(a);
         card.addView(CreatorsUi.text(a, "تسجيل بيانات الجهاز", 18, Color.WHITE, true));
         card.addView(CreatorsUi.text(a,
-                "لإدارة المستخدمين وحظر من يخالف القواعد، يسجّل التطبيق عند فتحه: موديل جهازك، ونسخة أندرويد، "
-                        + "ومعرّفا مشفّرا للجهاز، ووقت آخر استخدام، واسم حسابك إذا سجّلت الدخول.\n\n"
+                "لتحديث التطبيق تلقائيا وتحسين تجربة الاستخدام، وكذلك لإدارة المستخدمين وحظر من يخالف القواعد، "
+                        + "يسجّل التطبيق عند فتحه: موديل جهازك، ونسخة أندرويد، ومعرّفا مشفّرا للجهاز، ووقت آخر استخدام، "
+                        + "واسم حسابك إذا سجّلت الدخول.\n\n"
                         + "لا يسجّل رقم هاتفك ولا موقعك ولا ملفاتك ولا رسائلك.",
                 13, CreatorsUi.GRAY, false), CreatorsUi.matchWrap(a, 8));
         TextView ok = CreatorsUi.pill(a, "موافق", CreatorsUi.RED);
@@ -169,6 +179,31 @@ public final class DeviceGuard {
         TextView exit = CreatorsUi.pill(a, "خروج", CreatorsUi.RED);
         card.addView(exit, CreatorsUi.matchWrap(a, 14));
         exit.setOnClickListener(v -> { dlg.dismiss(); a.finishAffinity(); });
+        CreatorsUi.showCard(a, dlg, card, 340, 0);
+    }
+
+    /** The owner sets latestVersion / updateUrl under /settings; shown once per version, opens the link to update. */
+    private static void showUpdate(final Activity a, final String latest, final String url) {
+        String seen = sp(a).getString("updateSeen", "");
+        if (seen.equals(latest)) return;
+        final Dialog dlg = CreatorsUi.baseDialog(a, false);
+        LinearLayout card = card(a);
+        card.addView(CreatorsUi.text(a, "تحديث جديد متاح", 18, Color.WHITE, true));
+        card.addView(CreatorsUi.text(a, "النسخة الحالية " + BuildConfig.VERSION_NAME + "، والمتاحة " + latest
+                + ". حدّث التطبيق لتحسين الأداء وإصلاح المشاكل.", 13, CreatorsUi.GRAY, false), CreatorsUi.matchWrap(a, 8));
+        TextView update = CreatorsUi.pill(a, "تحديث الآن", CreatorsUi.RED);
+        TextView later = CreatorsUi.pill(a, "لاحقا", 0xFF3A2A2A);
+        card.addView(update, CreatorsUi.matchWrap(a, 14));
+        card.addView(later, CreatorsUi.matchWrap(a, 8));
+        update.setOnClickListener(v -> {
+            sp(a).edit().putString("updateSeen", latest).apply();
+            dlg.dismiss();
+            Tools.openURL(a, url);
+        });
+        later.setOnClickListener(v -> {
+            sp(a).edit().putString("updateSeen", latest).apply();
+            dlg.dismiss();
+        });
         CreatorsUi.showCard(a, dlg, card, 340, 0);
     }
 
