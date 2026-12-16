@@ -22,20 +22,27 @@ jobs:
         working-directory: ios/SkayberLauncher
         run: xcodegen generate
 
-      - name: Build iOS Simulator App
+      - name: Build iPhone App
         working-directory: ios/SkayberLauncher
         run: |
           xcodebuild \
             -project SkayberLauncher.xcodeproj \
             -scheme SkayberLauncher \
-            -sdk iphonesimulator \
-            -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' \
+            -sdk iphoneos \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
             build
 
-      - name: Upload App
+      - name: Package unsigned iPhone app
+        run: |
+          mkdir -p Payload
+          cp -R ios/SkayberLauncher/build/Build/Products/Release-iphoneos/SkayberLauncher.app Payload/
+          zip -r Skayber-iOS-Unsigned.ipa Payload
+
+      - name: Upload iPhone Build
         uses: actions/upload-artifact@v4
         with:
-          name: Skayber-iOS-Simulator
-          path: ios/SkayberLauncher/build/Build/Products/Debug-iphonesimulator/SkayberLauncher.app
+          name: Skayber-iPhone-Unsigned
+          path: Skayber-iOS-Unsigned.ipa
