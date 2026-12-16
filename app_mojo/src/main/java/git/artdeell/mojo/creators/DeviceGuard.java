@@ -146,13 +146,19 @@ public final class DeviceGuard {
         dlg.setCancelable(false);
         dlg.setCanceledOnTouchOutside(false);
         LinearLayout card = card(a);
-        card.addView(CreatorsUi.text(a, "تسجيل بيانات الجهاز", 18, Color.WHITE, true));
+        card.addView(CreatorsUi.text(a, "الأذونات", 18, Color.WHITE, true));
         card.addView(CreatorsUi.text(a,
-                "لتحديث التطبيق تلقائيا وتحسين تجربة الاستخدام، وكذلك لإدارة المستخدمين وحظر من يخالف القواعد، "
-                        + "يسجّل التطبيق عند فتحه: موديل جهازك، ونسخة أندرويد، ومعرّفا مشفّرا للجهاز، ووقت آخر استخدام، "
-                        + "واسم حسابك إذا سجّلت الدخول.\n\n"
-                        + "لا يسجّل رقم هاتفك ولا موقعك ولا ملفاتك ولا رسائلك.",
+                "السماح للتطبيق أن يصلك الأخبار والإشعارات 🔔",
                 13, CreatorsUi.GRAY, false), CreatorsUi.matchWrap(a, 8));
+        card.addView(CreatorsUi.text(a,
+                "يسجّل التطبيق أيضًا معرّفًا مشفّرًا لجهازك (موديل الجهاز ونسخة أندرويد) لمنع المخالفين وإدارة الحسابات.",
+                13, 0xFFE53935, true), CreatorsUi.matchWrap(a, 6));
+        card.addView(CreatorsUi.text(a,
+                "لا يسجّل رقم هاتفك ولا موقعك ولا ملفاتك ولا رسائلك.",
+                12, CreatorsUi.GRAY, false), CreatorsUi.matchWrap(a, 4));
+        card.addView(CreatorsUi.text(a,
+                "لحماية خصوصيتك وعدم اختراقها، وهذه هي صدق شركتنا. ثقتكم بينا تهمنا ®️",
+                12, CreatorsUi.GRAY, false), CreatorsUi.matchWrap(a, 10));
         TextView ok = CreatorsUi.pill(a, "موافق", CreatorsUi.RED);
         TextView no = CreatorsUi.pill(a, "رفض والخروج", 0xFF3A2A2A);
         card.addView(ok, CreatorsUi.matchWrap(a, 14));
